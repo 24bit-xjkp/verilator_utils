@@ -1441,9 +1441,12 @@ namespace verilator_utils::detail
     using event_queue_t = ::std::vector<::verilator_utils::detail::event_queue_element>;
     /// 就绪队列类型
     using ready_queue_t = ::std::vector<::verilator_utils::detail::coroutine_pair>;
-
     /// 挂起项队列类型
     using suspend_entry_queue_t = ::std::flat_set<::verilator_utils::with_suspend_queue*>;
+    /// 评估后回调类型
+    using eval_end_callback_t = ::std::function<void()>;
+    /// 评估后回调队列类型
+    using eval_end_callback_queue_t = ::std::vector<eval_end_callback_t>;
 
     constexpr ::std::array time_unit_table{
         ::std::tuple{0,   1'000'000'000'000'000zu, "s"sv },
@@ -1530,6 +1533,8 @@ namespace verilator_utils
         ::verilator_utils::detail::ready_queue_t ready_queue{};
         /// 挂起项队列
         ::verilator_utils::detail::suspend_entry_queue_t suspend_entry_queue{};
+        /// 评估后回调队列
+        ::verilator_utils::detail::eval_end_callback_queue_t eval_end_callback_queue{};
         /// 完成项，用于暂存由子协程链式唤醒并执行完的根协程
         ::verilator_utils::detail::coroutine_pair finish_entry{};
 
@@ -1643,6 +1648,15 @@ namespace verilator_utils
             }
             ready_queue.clear();
             return any_coroutine_run;
+        }
+
+        /**
+         * @brief 评估回调队列
+         *
+         */
+        void eval_end_callback_queue_eval()
+        {
+            for(auto&& callback: eval_end_callback_queue) { callback(); }
         }
 
         /**
@@ -1908,6 +1922,7 @@ namespace verilator_utils
             // 结束一轮评估
             eval_stage_ = eval_end;
             while(event_queue_eval()) { ready_queue_eval(); }
+            eval_end_callback_queue_eval();
         }
 
         /**
@@ -2027,6 +2042,15 @@ namespace verilator_utils
          */
         void remove_suspend_entry(::verilator_utils::with_suspend_queue& entry) noexcept
         { suspend_entry_queue.erase(::std::addressof(entry)); }
+
+        /**
+         * @brief 注册评估后回调函数，比协程回调高效
+         *
+         * @note 每轮评估后都会调用，适用于长生命周期的回调任务
+         * @param callback 回调函数，内部不得调用register_eval_end_callback
+         */
+        void register_eval_end_callback(::verilator_utils::detail::eval_end_callback_t callback)
+        { eval_end_callback_queue.emplace_back(::std::move(callback)); }
 
         /**
          * @brief 向调度器中添加任务

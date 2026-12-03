@@ -167,23 +167,6 @@ export namespace verilator_utils
             requires (use_tracer)
         { tracer_.dump(context_->time()); }
 
-        /**
-         * @brief 将do_trace包装成task以便放入调度器中
-         *
-         */
-        [[nodiscard]] ::verilator_utils::task<void> do_trace_task()
-            requires (use_tracer)
-        {
-            while(true)
-            {
-                using enum ::verilator_utils::eval_scheduler::eval_stage_enum;
-                // 通过两次等待避免在同一个调度周期内重复触发
-                co_await ::verilator_utils::wait_eval_stage(*scheduler_, after_dut_eval);
-                co_await ::verilator_utils::wait_eval_stage(*scheduler_, eval_end);
-                do_trace();
-            }
-        }
-
     public:
         /// 是否启用覆盖率支持
         constexpr static bool with_coverage_support{coverage_support};
@@ -261,7 +244,7 @@ export namespace verilator_utils
             {
                 tracer_.open(base_name_);
                 do_trace();
-                scheduler_->add_task(do_trace_task());
+                scheduler_->register_eval_end_callback([this] { do_trace(); });
             }
         }
 
