@@ -1415,9 +1415,7 @@ namespace verilator_utils::detail
     };
 
     /// 等待队列类型
-    using wait_queue_t = ::std::priority_queue<::verilator_utils::detail::wait_queue_element,
-                                               ::std::vector<::verilator_utils::detail::wait_queue_element>,
-                                               ::std::greater<>>;
+    using wait_queue_t = ::std::flat_multiset<::verilator_utils::detail::wait_queue_element, ::std::greater<>>;
 
     /**
      * @brief 事件队列的元素类型
@@ -1549,22 +1547,24 @@ namespace verilator_utils
         {
             if(!wait_queue.empty())
             {
-                auto target_time{wait_queue.top().target_time};
+                auto underlying_vector{::std::move(wait_queue).extract()};
+                auto target_time{underlying_vector.back().target_time};
                 // 推进时间步
                 dut_.contextp()->time(target_time);
                 // 将就绪协程放入就绪队列
-                while(!wait_queue.empty())
+                while(!underlying_vector.empty())
                 {
-                    if(auto&& [task_target_time, pair]{wait_queue.top()}; task_target_time == target_time)
+                    if(auto&& [task_target_time, pair]{underlying_vector.back()}; task_target_time == target_time)
                     {
                         ready_queue.emplace_back(pair);
-                        wait_queue.pop();
+                        underlying_vector.pop_back();
                     }
                     else
                     {
                         break;
                     }
                 }
+                wait_queue.replace(::std::move(underlying_vector));
             }
         }
 
@@ -1867,11 +1867,8 @@ namespace verilator_utils
         {
             finish();
 
-            while(!wait_queue.empty())
-            {
-                register_ready(wait_queue.top().pair);
-                wait_queue.pop();
-            }
+            for(const auto& [_, pair]: wait_queue) { register_ready(pair); }
+            wait_queue.clear();
 
             for(const auto& [_, pair]: event_queue) { register_ready(pair); }
             event_queue.clear();
