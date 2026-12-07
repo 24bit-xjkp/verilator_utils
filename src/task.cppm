@@ -246,6 +246,51 @@ namespace verilator_utils::detail
             return stacktrace;
         }
     };
+
+    /**
+     * @brief 实现延迟功能的可等待体
+     *
+     */
+    struct time_precision_awaiter : ::std::suspend_always
+    {
+        /// 等待时间，单位为时间精度
+        ::std::uint64_t time_to_wait;
+
+        explicit time_precision_awaiter(::std::uint64_t time_to_wait) noexcept :
+            ::std::suspend_always{}, time_to_wait{time_to_wait}
+        {
+        }
+
+        /**
+         * @brief 挂起等待，将当前任务加入等待队列
+         *
+         * @tparam promise_type 协程承诺类型
+         * @param handle 当前协程的句柄
+         */
+        template <::verilator_utils::is_coroutine_promise promise_type>
+        void await_suspend(::std::coroutine_handle<promise_type> handle)
+        { handle.promise().check_scheduler()->register_wait(time_to_wait, handle); }
+    };
+
+    /**
+     * @brief 实现将等待时间舍入为时间精度的可等待体
+     *
+     */
+    struct round_to_time_precision_awaiter : ::verilator_utils::detail::no_suspend_awaiter
+    {
+        /// 等待时间，单位为飞秒
+        ::verilator_utils::femtosecond_t time_to_wait;
+        ::verilator_utils::eval_scheduler* scheduler{};
+
+        explicit round_to_time_precision_awaiter(::verilator_utils::femtosecond_t time_to_wait) noexcept :
+            ::verilator_utils::detail::no_suspend_awaiter{}, time_to_wait{time_to_wait}
+        {
+        }
+
+        void set_promise_impl(::verilator_utils::detail::promise_base& promise) { scheduler = promise.check_scheduler(); }
+
+        [[nodiscard]] ::std::uint64_t await_resume() const { return scheduler->round_to_time_precision(time_to_wait); }
+    };
 }  // namespace verilator_utils::detail
 
 export namespace verilator_utils
@@ -334,6 +379,7 @@ export namespace verilator_utils
      * @brief 等待指定时间
      *
      * @note 不支持delta延迟，等待时间不能为0
+     * @note 等待时间不是时间精度的整数倍时按roundToEven向时间精度舍入，并通过warn报告
      * @param time_to_wait 等待时间，单位为时间精度，不能为0
      * @return 可等待体
      */
@@ -509,7 +555,8 @@ export namespace verilator_utils
     { return ::verilator_utils::detail::eval_stage_awaiter{scheduler, eval_stage}; }
 }  // namespace verilator_utils
 
-namespace verilator_utils::detail
+// 更底层的可等待设施
+export namespace verilator_utils::detail
 {
     /**
      * @brief 等待时钟边沿和评估阶段
@@ -534,6 +581,30 @@ namespace verilator_utils::detail
         }
         co_await ::verilator_utils::wait_eval_stage(co_await scheduler(), eval_stage);
     }
+
+    /**
+     * @brief 等待指定时间
+     *
+     * @note 不支持delta延迟，等待时间不能为0
+     * @param time_to_wait 等待时间，单位为时间精度，不能为0
+     * @return 可等待体
+     */
+    [[nodiscard]] ::verilator_utils::detail::time_precision_awaiter wait_time(::std::uint64_t time_to_wait)
+    { return ::verilator_utils::detail::time_precision_awaiter{time_to_wait}; }
+
+    using ::verilator_utils::wait_time;  // NOLINT(misc-unused-using-decls)
+
+    /**
+     * @brief 将等待时间舍入到时间精度
+     *
+     * @note 不支持delta延迟，等待时间不能为0
+     * @note 等待时间不是时间精度的整数倍时按roundToEven向时间精度舍入，并通过warn报告
+     * @param time_to_wait 等待时间，单位为飞秒，不能为0
+     * @return 可等待体
+     */
+    [[nodiscard]] ::verilator_utils::detail::round_to_time_precision_awaiter
+        round_to_time_precision(::verilator_utils::femtosecond_t time_to_wait)
+    { return ::verilator_utils::detail::round_to_time_precision_awaiter{time_to_wait}; }
 }  // namespace verilator_utils::detail
 
 export namespace verilator_utils
@@ -659,12 +730,17 @@ export namespace verilator_utils
         if(delay != 0_fs) { co_await ::verilator_utils::wait_time(delay); }
         const auto positive_duration{period * duty_ratio};
         const auto negative_duration{period - positive_duration};
+        // 缓存舍入结果，避免重复舍入的开销
+        const auto positive_duration_in_time_precision{
+            co_await ::verilator_utils::detail::round_to_time_precision(positive_duration)};
+        const auto negative_duration_in_time_precision{
+            co_await ::verilator_utils::detail::round_to_time_precision(negative_duration)};
         while(true)
         {
             clk = 0;
-            co_await ::verilator_utils::wait_time(negative_duration);
+            co_await ::verilator_utils::detail::wait_time(negative_duration_in_time_precision);
             clk = 1;
-            co_await ::verilator_utils::wait_time(positive_duration);
+            co_await ::verilator_utils::detail::wait_time(positive_duration_in_time_precision);
         }
     }
 

@@ -1961,14 +1961,14 @@ namespace verilator_utils
         { event_queue.emplace_back(&callback, pair); }
 
         /**
-         * @brief 向等待队列中注册等待时间
+         * @brief 将等待时间舍入到时间精度
          *
          * @note 不支持delta延迟，等待时间不能为0
          * @note 等待时间不是时间精度的整数倍时按roundToEven向时间精度舍入，并通过warn报告
          * @param time_to_wait 等待时间，单位为飞秒，不能为0
-         * @param pair 协程状态对
+         * @return 舍入后的等待时间
          */
-        void register_wait(::verilator_utils::femtosecond_t time_to_wait, ::verilator_utils::detail::coroutine_pair pair)
+        [[nodiscard]] ::std::uint64_t round_to_time_precision(::verilator_utils::femtosecond_t time_to_wait) const
         {
             ::verilator_utils::check{}(time_to_wait != 0_fs, "不支持delta延迟，等待时间不能为0"sv);
             const auto precision_fs{time_precision_fs_};
@@ -1990,11 +1990,35 @@ namespace verilator_utils
                                           time_to_wait_in_time_precision);
             }
             ::verilator_utils::check{}(time_to_wait_in_time_precision != 0, "等待时长过小，舍入为0"sv);
+            return time_to_wait_in_time_precision;
+        }
+
+        /**
+         * @brief 向等待队列中注册等待时间
+         *
+         * @note 不支持delta延迟，等待时间不能为0
+         * @param time_to_wait 等待时间，单位为时间精度，不能为0
+         * @param pair 协程状态对
+         */
+        void register_wait(::std::uint64_t time_to_wait, ::verilator_utils::detail::coroutine_pair pair)
+        {
+            ::verilator_utils::check{}(time_to_wait != 0, "不支持delta延迟，等待时间不能为0"sv);
             const auto current_time{dut_.contextp()->time()};
-            const auto target_time{time_to_wait_in_time_precision + current_time};
+            const auto target_time{time_to_wait + current_time};
             ::verilator_utils::check{}(target_time > current_time, "Verilator仿真计时器溢出"sv);
             wait_queue.emplace(target_time, pair);
         }
+
+        /**
+         * @brief 向等待队列中注册等待时间
+         *
+         * @note 不支持delta延迟，等待时间不能为0
+         * @note 等待时间不是时间精度的整数倍时按roundToEven向时间精度舍入，并通过warn报告
+         * @param time_to_wait 等待时间，单位为飞秒，不能为0
+         * @param pair 协程状态对
+         */
+        void register_wait(::verilator_utils::femtosecond_t time_to_wait, ::verilator_utils::detail::coroutine_pair pair)
+        { register_wait(round_to_time_precision(time_to_wait), pair); }
 
         /**
          * @brief 向就绪队列中注册协程
