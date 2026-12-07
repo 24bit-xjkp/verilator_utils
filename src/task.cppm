@@ -474,6 +474,29 @@ export namespace verilator_utils
         ::verilator_utils::edge_enum edge_to_detect_;
     };
 
+    namespace detail
+    {
+        /**
+         * @brief 等待边沿
+         *
+         * @param bit 时钟信号
+         * @param edge_to_detect 要等待的边沿类型
+         * @param edge_to_wait 要等待到边沿数量
+         * @return event_awaiter 可等待体
+         */
+        [[nodiscard]] ::verilator_utils::detail::event_awaiter wait_edge(const ::verilator_utils::is_bit_slice auto& bit,
+                                                                         ::verilator_utils::edge_enum edge_to_detect,
+                                                                         ::std::size_t edge_to_wait = 1)
+        {
+            ::verilator_utils::check{}(edge_to_wait != 0, "要等待的边沿数量不能为0"sv);
+            return ::verilator_utils::wait_event(
+                [edge_detector = ::verilator_utils::edge_detector{bit, edge_to_detect}, edge_to_wait] mutable {
+                    edge_to_wait -= edge_detector();
+                    return edge_to_wait == 0;
+                });
+        }
+    }  // namespace detail
+
     /**
      * @brief 等待上升沿
      *
@@ -484,15 +507,7 @@ export namespace verilator_utils
      */
     [[nodiscard]] ::verilator_utils::detail::event_awaiter wait_posedge(const ::verilator_utils::is_bit_slice auto& bit,
                                                                         ::std::size_t edge_to_wait = 1)
-    {
-        ::verilator_utils::check{}(edge_to_wait != 0, "要等待的边沿数量不能为0，实际为{}"sv, edge_to_wait);
-        using edge_detector_t = ::verilator_utils::edge_detector;
-        return ::verilator_utils::wait_event(
-            [edge_detector = edge_detector_t{bit, edge_detector_t::rising}, edge_to_wait] mutable {
-                edge_to_wait -= edge_detector();
-                return edge_to_wait == 0;
-            });
-    }
+    { return ::verilator_utils::detail::wait_edge(bit, ::verilator_utils::edge_enum::rising, edge_to_wait); }
 
     /**
      * @brief 等待下降沿
@@ -504,15 +519,7 @@ export namespace verilator_utils
      */
     [[nodiscard]] ::verilator_utils::detail::event_awaiter wait_negedge(const ::verilator_utils::is_bit_slice auto& bit,
                                                                         ::std::size_t edge_to_wait = 1)
-    {
-        ::verilator_utils::check{}(edge_to_wait != 0, "要等待的边沿数量不能为0，实际为{}"sv, edge_to_wait);
-        using edge_detector_t = ::verilator_utils::edge_detector;
-        return ::verilator_utils::wait_event(
-            [edge_detector = edge_detector_t{bit, edge_detector_t::falling}, edge_to_wait] mutable {
-                edge_to_wait -= edge_detector();
-                return edge_to_wait == 0;
-            });
-    }
+    { return ::verilator_utils::detail::wait_edge(bit, ::verilator_utils::edge_enum::falling, edge_to_wait); }
 
     /**
      * @brief 等待双边沿
@@ -524,14 +531,7 @@ export namespace verilator_utils
      */
     [[nodiscard]] ::verilator_utils::detail::event_awaiter wait_alledge(const ::verilator_utils::is_bit_slice auto& bit,
                                                                         ::std::size_t edge_to_wait = 1)
-    {
-        ::verilator_utils::check{}(edge_to_wait != 0, "要等待的边沿数量不能为0，实际为{}"sv, edge_to_wait);
-        using edge_detector_t = ::verilator_utils::edge_detector;
-        return ::verilator_utils::wait_event([edge_detector = edge_detector_t{bit, edge_detector_t::both}, edge_to_wait] mutable {
-            edge_to_wait -= edge_detector();
-            return edge_to_wait == 0;
-        });
-    }
+    { return ::verilator_utils::detail::wait_edge(bit, ::verilator_utils::edge_enum::both, edge_to_wait); }
 
     /**
      * @brief 等待到指定评估阶段
@@ -556,8 +556,50 @@ export namespace verilator_utils
 }  // namespace verilator_utils
 
 // 更底层的可等待设施
-export namespace verilator_utils::detail
+namespace verilator_utils::detail
 {
+    struct wait_edge_and_eval_stage_awaiter : ::std::suspend_always
+    {
+        using scheduler_t = ::verilator_utils::eval_scheduler;
+        // 边沿检测器
+        ::verilator_utils::edge_detector edge_detector;
+        // 要等待到边沿个数
+        ::std::size_t edge_to_wait;
+        /// 目标评估阶段
+        scheduler_t::eval_stage_enum eval_stage;
+        /// 事件回调，用于判断事件是否触发
+        ::verilator_utils::default_event_callback event_callback{};
+
+        explicit wait_edge_and_eval_stage_awaiter(::verilator_utils::edge_detector edge_detector,
+                                                  ::std::size_t edge_to_wait,
+                                                  scheduler_t::eval_stage_enum eval_stage) :
+            ::std::suspend_always{}, edge_detector{::std::move(edge_detector)}, edge_to_wait{edge_to_wait}, eval_stage{eval_stage}
+        {
+        }
+
+        /**
+         * @brief 若未到目标阶段则挂起等待，将当前任务加入事件队列
+         *
+         * @tparam promise_type 协程承诺类型
+         * @param handle 当前协程的句柄
+         */
+        template <::verilator_utils::is_coroutine_promise promise_type>
+        void await_suspend(::std::coroutine_handle<promise_type> handle)
+        {
+            scheduler_t* scheduler{handle.promise().check_scheduler()};
+            set_event_callback(scheduler);
+            scheduler->register_event(event_callback, handle);
+        }
+
+        void set_event_callback(const scheduler_t* scheduler)
+        {
+            event_callback = [this, scheduler] {
+                edge_to_wait -= edge_detector();
+                return edge_to_wait == 0 && scheduler->eval_stage() == eval_stage;
+            };
+        }
+    };
+
     /**
      * @brief 等待时钟边沿和评估阶段
      *
@@ -568,18 +610,18 @@ export namespace verilator_utils::detail
      * @return 同步任务
      * @note 等待到n个给定时钟边沿后的给定评估阶段
      */
-    [[nodiscard]] ::verilator_utils::task<void>
+    export [[nodiscard]] ::verilator_utils::detail::wait_edge_and_eval_stage_awaiter
         wait_edge_and_eval_stage(const ::verilator_utils::bit_slice<::CData>& clk,
                                  ::std::size_t edge_to_wait,
                                  ::verilator_utils::edge_enum edge,
                                  ::verilator_utils::eval_scheduler::eval_stage_enum eval_stage)
     {
-        if(edge == ::verilator_utils::edge_enum::rising) { co_await ::verilator_utils::wait_posedge(clk, edge_to_wait); }
-        else
-        {
-            co_await ::verilator_utils::wait_negedge(clk, edge_to_wait);
-        }
-        co_await ::verilator_utils::wait_eval_stage(co_await scheduler(), eval_stage);
+        ::verilator_utils::check{}(edge_to_wait != 0, "要等待的边沿数量不能为0"sv);
+        return ::verilator_utils::detail::wait_edge_and_eval_stage_awaiter{
+            ::verilator_utils::edge_detector{clk, edge},
+            edge_to_wait,
+            eval_stage
+        };
     }
 
     /**
@@ -589,7 +631,7 @@ export namespace verilator_utils::detail
      * @param time_to_wait 等待时间，单位为时间精度，不能为0
      * @return 可等待体
      */
-    [[nodiscard]] ::verilator_utils::detail::time_precision_awaiter wait_time(::std::uint64_t time_to_wait)
+    export [[nodiscard]] ::verilator_utils::detail::time_precision_awaiter wait_time(::std::uint64_t time_to_wait)
     { return ::verilator_utils::detail::time_precision_awaiter{time_to_wait}; }
 
     using ::verilator_utils::wait_time;  // NOLINT(misc-unused-using-decls)
@@ -602,7 +644,7 @@ export namespace verilator_utils::detail
      * @param time_to_wait 等待时间，单位为飞秒，不能为0
      * @return 可等待体
      */
-    [[nodiscard]] ::verilator_utils::detail::round_to_time_precision_awaiter
+    export [[nodiscard]] ::verilator_utils::detail::round_to_time_precision_awaiter
         round_to_time_precision(::verilator_utils::femtosecond_t time_to_wait)
     { return ::verilator_utils::detail::round_to_time_precision_awaiter{time_to_wait}; }
 }  // namespace verilator_utils::detail
@@ -621,7 +663,7 @@ export namespace verilator_utils
      * @note 等待到edge_to_wait个给定时钟边沿后的给定评估阶段
      * @note 默认为时钟上升沿且电路 **评估完成后 ** 进行验证
      */
-    [[nodiscard]] ::verilator_utils::task<void>
+    [[nodiscard]] ::verilator_utils::detail::wait_edge_and_eval_stage_awaiter
         wait_verify(const ::verilator_utils::bit_slice<::CData>& clk,
                     ::std::size_t edge_to_wait = 1,
                     ::verilator_utils::edge_enum edge = ::verilator_utils::edge_enum::rising,
@@ -643,7 +685,7 @@ export namespace verilator_utils
      * @note 等待到edge_to_wait个给定时钟边沿前的给定评估阶段
      * @note 默认为时钟下降沿触发时在电路 ** 评估完成前 ** 进行激励，时钟上升沿触发时在电路 ** 评估完成后 ** 进行激励
      */
-    [[nodiscard]] ::verilator_utils::task<void>
+    [[nodiscard]] ::verilator_utils::detail::wait_edge_and_eval_stage_awaiter
         wait_stimulate(const ::verilator_utils::bit_slice<::CData>& clk,
                        ::std::size_t edge_to_wait = 1,
                        ::verilator_utils::edge_enum edge = ::verilator_utils::edge_enum::falling,
