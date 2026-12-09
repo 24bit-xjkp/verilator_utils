@@ -83,7 +83,7 @@ namespace verilator_utils::detail
     template <typename type>
     constexpr bool is_coroutine_handle_impl{};
 
-    template <typename type>
+    template <::verilator_utils::is_coroutine_promise type>
     constexpr bool is_coroutine_handle_impl<::std::coroutine_handle<type>>{true};
 
     /**
@@ -91,7 +91,7 @@ namespace verilator_utils::detail
      *
      * @tparam type 要判断的类型
      */
-    template <typename type>
+    export template <typename type>
     concept is_coroutine_handle = ::verilator_utils::detail::is_coroutine_handle_impl<type>;
 
     /**
@@ -211,11 +211,9 @@ namespace verilator_utils::detail
         /**
          * @brief 从未类型擦除的协程柄构造协程状态对
          *
-         * @tparam promise_type 承诺类型
          * @param handle 未类型擦除的协程柄
          */
-        template <::verilator_utils::is_coroutine_promise promise_type>
-        coroutine_pair(::std::coroutine_handle<promise_type> handle) noexcept :
+        coroutine_pair(::verilator_utils::detail::is_coroutine_handle auto handle) noexcept :
             handle{handle}, promise{::std::addressof(handle.promise())}
         {
         }
@@ -273,6 +271,8 @@ namespace verilator_utils::detail
 
 export namespace verilator_utils
 {
+    using ::verilator_utils::detail::is_coroutine_handle;
+
     /**
      * @brief 协程栈回溯
      *
@@ -684,9 +684,8 @@ namespace verilator_utils::detail
 
         bool await_ready() noexcept(noexcept(awaiter.await_ready())) { return awaiter.await_ready(); }
 
-        template <::verilator_utils::is_coroutine_promise promise_type>
         auto await_suspend(
-            ::std::coroutine_handle<promise_type> handle,
+            ::verilator_utils::is_coroutine_handle auto handle,
             ::std::source_location location = ::std::source_location::current()) noexcept(noexcept(awaiter.await_suspend(handle)))
         {
             if constexpr(::std::same_as<decltype(awaiter.await_suspend(handle)), bool>)
@@ -851,8 +850,7 @@ namespace verilator_utils::detail
          * @param parent 当前任务的协程句柄
          * @return 子任务的协程句柄
          */
-        template <::verilator_utils::is_coroutine_promise promise_t>
-        [[nodiscard]] handle_t await_suspend(::std::coroutine_handle<promise_t> parent) const noexcept
+        [[nodiscard]] handle_t await_suspend(::verilator_utils::is_coroutine_handle auto parent) const noexcept
         {
             subhandle.promise().parent = parent;
             subhandle.promise().scheduler = parent.promise().scheduler;

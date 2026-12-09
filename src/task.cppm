@@ -114,11 +114,9 @@ namespace verilator_utils::detail
         /**
          * @brief 挂起等待，将当前任务加入等待队列
          *
-         * @tparam promise_type 协程承诺类型
          * @param handle 当前协程的句柄
          */
-        template <::verilator_utils::is_coroutine_promise promise_type>
-        void await_suspend(::std::coroutine_handle<promise_type> handle)
+        void await_suspend(::verilator_utils::is_coroutine_handle auto handle)
         { handle.promise().check_scheduler()->register_wait(time_to_wait, handle); }
     };
 
@@ -152,11 +150,9 @@ namespace verilator_utils::detail
         /**
          * @brief 挂起等待，将当前任务加入事件队列
          *
-         * @tparam promise_type 协程承诺类型
          * @param handle 当前协程的句柄
          */
-        template <::verilator_utils::is_coroutine_promise promise_type>
-        void await_suspend(::std::coroutine_handle<promise_type> handle)
+        void await_suspend(::verilator_utils::is_coroutine_handle auto handle)
         {
             auto scheduler{handle.promise().check_scheduler()};
             scheduler->register_event(event_callback, handle);
@@ -208,11 +204,9 @@ namespace verilator_utils::detail
         /**
          * @brief 若未到目标阶段则挂起等待，将当前任务加入事件队列
          *
-         * @tparam promise_type 协程承诺类型
          * @param handle 当前协程的句柄
          */
-        template <::verilator_utils::is_coroutine_promise promise_type>
-        void await_suspend(::std::coroutine_handle<promise_type> handle)
+        void await_suspend(::verilator_utils::is_coroutine_handle auto handle)
         {
             set_event_callback();
             scheduler.register_event(event_callback, handle);
@@ -234,9 +228,7 @@ namespace verilator_utils::detail
         ::std::source_location location{};
         ::verilator_utils::detail::coroutine_pair pair{};
 
-        template <::verilator_utils::is_coroutine_promise promise_type>
-        void set_promise_impl(promise_type& promise) noexcept
-        { pair = promise; }
+        void set_promise_impl(::verilator_utils::is_coroutine_promise auto& promise) noexcept { pair = promise; }
 
         [[nodiscard]] ::verilator_utils::coroutine_stacktrace await_resume() const
         {
@@ -264,11 +256,9 @@ namespace verilator_utils::detail
         /**
          * @brief 挂起等待，将当前任务加入等待队列
          *
-         * @tparam promise_type 协程承诺类型
          * @param handle 当前协程的句柄
          */
-        template <::verilator_utils::is_coroutine_promise promise_type>
-        void await_suspend(::std::coroutine_handle<promise_type> handle)
+        void await_suspend(::verilator_utils::is_coroutine_handle auto handle)
         { handle.promise().check_scheduler()->register_wait(time_to_wait, handle); }
     };
 
@@ -580,11 +570,9 @@ namespace verilator_utils::detail
         /**
          * @brief 若未到目标阶段则挂起等待，将当前任务加入事件队列
          *
-         * @tparam promise_type 协程承诺类型
          * @param handle 当前协程的句柄
          */
-        template <::verilator_utils::is_coroutine_promise promise_type>
-        void await_suspend(::std::coroutine_handle<promise_type> handle)
+        void await_suspend(::verilator_utils::is_coroutine_handle auto handle)
         {
             scheduler_t* scheduler{handle.promise().check_scheduler()};
             set_event_callback(scheduler);
@@ -900,8 +888,7 @@ export namespace verilator_utils
                 return triggered;
             }
 
-            template <::verilator_utils::is_coroutine_promise promise_type>
-            void await_suspend(::std::coroutine_handle<promise_type> handle)
+            void await_suspend(::verilator_utils::is_coroutine_handle auto handle)
             {
                 event_callback = [this] { return await_ready(); };
                 auto scheduler{handle.promise().check_scheduler()};

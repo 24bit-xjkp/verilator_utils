@@ -523,9 +523,7 @@ namespace verilator_utils::detail
         /// 协程状态对
         ::verilator_utils::detail::coroutine_pair pair;
 
-        template <::verilator_utils::is_coroutine_promise promise_type>
-        void set_promise_impl(promise_type& promise) noexcept
-        { pair = promise; }
+        void set_promise_impl(::verilator_utils::is_coroutine_promise auto& promise) noexcept { pair = promise; }
 
         [[nodiscard]] ::verilator_utils::spawn_pool await_resume() const { return ::verilator_utils::spawn_pool{pair}; }
     };
@@ -541,9 +539,7 @@ namespace verilator_utils::detail
         /// 协程状态对
         ::verilator_utils::detail::coroutine_pair pair{};
 
-        template <::verilator_utils::is_coroutine_promise promise_type>
-        void set_promise_impl(promise_type& promise) noexcept
-        { pair = promise; }
+        void set_promise_impl(::verilator_utils::is_coroutine_promise auto& promise) noexcept { pair = promise; }
 
         [[nodiscard]] ::verilator_utils::async_task await_resume()
         { return ::verilator_utils::async_task{pair, ::std::move(task)}; }

@@ -35,8 +35,7 @@ export namespace verilator_utils
         {
             event& self;
 
-            template <::verilator_utils::is_coroutine_promise promise_type>
-            void await_suspend(::std::coroutine_handle<promise_type> handle)
+            void await_suspend(::verilator_utils::is_coroutine_handle auto handle)
             {
                 auto new_scheduler{handle.promise().check_scheduler()};
                 if(self.scheduler == nullptr)
