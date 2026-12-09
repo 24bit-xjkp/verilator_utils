@@ -1445,12 +1445,12 @@ namespace verilator_utils::detail
     using eval_end_callback_queue_t = ::std::vector<eval_end_callback_t>;
 
     constexpr ::std::array time_unit_table{
-        ::std::tuple{0,   1'000'000'000'000'000zu, "s"sv },
-        ::std::tuple{-3,  1'000'000'000'000zu,     "ms"sv},
-        ::std::tuple{-6,  1'000'000'000zu,         "us"sv},
-        ::std::tuple{-9,  1'000'000zu,             "ns"sv},
-        ::std::tuple{-12, 1'000zu,                 "ps"sv},
-        ::std::tuple{-15, 1zu,                     "fs"sv},
+        ::std::pair{0,   "s"sv },
+        ::std::pair{-3,  "ms"sv},
+        ::std::pair{-6,  "us"sv},
+        ::std::pair{-9,  "ns"sv},
+        ::std::pair{-12, "ps"sv},
+        ::std::pair{-15, "fs"sv},
     };
 
     /**
@@ -1516,8 +1516,8 @@ namespace verilator_utils
         ::std::size_t time_precision_fs_;
         /// 每dut时间单位对应的dut时间精度
         double time_precision_per_time_unit;
-        /// 每dut时间精度对应的格式化输出单位
-        double output_unit_per_time_precision;
+        /// 每个dut时间精度对应的格式化输出单位的十进制指数，正数表示放大，负数表示缩小
+        ::std::int32_t output_unit_per_time_precision_exponent_;
         /// 格式化输出的时间单位后缀
         ::std::string_view output_unit_suffix;
 
@@ -1728,11 +1728,12 @@ namespace verilator_utils
                                        time_precision);
             time_precision_fs_ = static_cast<::std::uint64_t>(::std::pow(10, 15 + time_precision));
             time_precision_per_time_unit = ::std::pow(10, time_unit - time_precision);
-            for(const auto& [unit_exponent, unit_fs, unit_suffix]: ::verilator_utils::detail::time_unit_table)
+            for(const auto& [unit_exponent, unit_suffix]: ::verilator_utils::detail::time_unit_table)
             {
                 if(time_unit >= unit_exponent)
                 {
-                    output_unit_per_time_precision = static_cast<double>(time_precision_fs_) / static_cast<double>(unit_fs);
+                    // 输出单位与时间精度都是10的幂，用十进制指数差记录换算关系，避免浮点误差
+                    output_unit_per_time_precision_exponent_ = time_precision - unit_exponent;
                     output_unit_suffix = unit_suffix;
                     return;
                 }
@@ -1849,12 +1850,38 @@ namespace verilator_utils
         /**
          * @brief 获取当前时间，已根据时间单位转换为字符串格式并添加时间单位后缀
          *
+         * 时间精度与输出单位都是10的幂，换算只使用整数运算按十进制位移完成，避免浮点误差；
+         * 不足输出单位的部分以小数输出，是输出单位整数倍时不输出小数部分
          * @return 当前时间的字符串表示
          */
         [[nodiscard]] ::std::string time_in_string() const
         {
-            auto time_in_output_unit{static_cast<double>(time_in_time_precision()) * output_unit_per_time_precision};
-            return ::std::format("{:.6g}{}"sv, time_in_output_unit, output_unit_suffix);
+            const auto current_time{time_in_time_precision()};
+            const auto decimal_exponent{output_unit_per_time_precision_exponent_};
+            if(decimal_exponent >= 0)
+            {
+                // 每个时间精度是输出单位的10^decimal_exponent倍，直接补零，避免乘法溢出
+                return ::std::format("{}{}{}"sv, current_time, ::std::string(decimal_exponent, '0'), output_unit_suffix);
+            }
+
+            // 每个时间精度是输出单位的10^-fractional_digits，整除结果即整数部分，余数即小数部分
+            const auto fractional_digits{static_cast<::std::size_t>(-decimal_exponent)};
+            // 快速幂计算10^fractional_digits；fractional_digits不超过15，中间结果不会溢出
+            ::std::uint64_t divisor{1};
+            for(auto exponent{fractional_digits}, factor{10zu}; exponent != 0; exponent >>= 1zu)
+            {
+                if((exponent & 1zu) != 0) { divisor *= factor; }
+                factor *= factor;
+            }
+
+            const auto integer_part{current_time / divisor};
+            const auto remainder{current_time % divisor};
+            if(remainder == 0) { return ::std::format("{}{}"sv, integer_part, output_unit_suffix); }
+
+            // 将余数补齐到fractional_digits位，并去掉末尾多余的0
+            auto fraction{::std::format("{:0{}}"sv, remainder, fractional_digits)};
+            while(fraction.back() == '0') { fraction.pop_back(); }
+            return ::std::format("{}.{}{}"sv, integer_part, fraction, output_unit_suffix);
         }
 
         /**

@@ -854,6 +854,40 @@ TEST_SUITE("verilator_utils/scheduler")
         }
     }
 
+    TEST_CASE("time formatting outputs exact decimal digits with integer arithmetic")
+    {
+        struct test_case
+        {
+            ::std::int32_t time_unit;
+            ::std::int32_t time_precision;
+            ::std::uint64_t time;
+            ::std::string_view expected;
+        };
+
+        constexpr static ::std::array test_cases{
+            test_case{-9, -12, 1u,                                            "0.001ns"sv                 },
+            test_case{-9, -12, 1'000u,                                        "1ns"sv                     },
+            test_case{-9, -12, 1'001u,                                        "1.001ns"sv                 },
+            test_case{-9, -10, 1u,                                            "0.1ns"sv                   },
+            test_case{-9, -10, 10u,                                           "1ns"sv                     },
+            test_case{-9, -10, 11u,                                           "1.1ns"sv                   },
+            test_case{-9, -12, 1'000'000'001u,                                "1000000.001ns"sv           },
+            test_case{-9, -12, ::std::numeric_limits<::std::uint64_t>::max(), "18446744073709551.615ns"sv },
+            test_case{-7, -7,  ::std::numeric_limits<::std::uint64_t>::max(), "1844674407370955161500ns"sv},
+        };
+
+        for(auto&& [time_unit, time_precision, time, expected]: test_cases)
+        {
+            CAPTURE(time_unit);
+            CAPTURE(time_precision);
+            CAPTURE(time);
+            scheduler_fixture fixture{time_unit, time_precision};
+            const auto scheduler{fixture.make_scheduler()};
+            fixture.context.time(time);
+            CHECK_EQ(scheduler.time_in_string(), expected);
+        }
+    }
+
     TEST_CASE("scheduler uses configured time unit for normalized time")
     {
         scheduler_fixture fixture{-6, -12};

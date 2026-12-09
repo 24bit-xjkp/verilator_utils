@@ -395,7 +395,7 @@ export namespace verilator_utils
                 scaled_time_unit -= 3;
             }
             auto scaled_time_unit_suffix{
-                ::std::get<2>(*::std::ranges::find_if(::verilator_utils::detail::time_unit_table, [&](const auto& item) {
+                ::std::get<1>(*::std::ranges::find_if(::verilator_utils::detail::time_unit_table, [&](const auto& item) {
                     return ::std::get<0>(item) == scaled_time_unit;
                 }))};
 
