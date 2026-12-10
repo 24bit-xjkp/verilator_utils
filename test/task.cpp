@@ -97,12 +97,10 @@ TEST_SUITE("verilator_utils/task")
     TEST_CASE("edge_detector reports rising falling and both edges")
     {
         signal_state signal{};
-        ::verilator_utils::edge_detector rising_detector{::verilator_utils::bit_slice<::CData>{signal.value},
-                                                         ::verilator_utils::edge_detector::rising};
-        ::verilator_utils::edge_detector falling_detector{::verilator_utils::bit_slice<::CData>{signal.value},
-                                                          ::verilator_utils::edge_detector::falling};
-        ::verilator_utils::edge_detector both_detector{::verilator_utils::bit_slice<::CData>{signal.value},
-                                                       ::verilator_utils::edge_detector::both};
+        const ::verilator_utils::bit_slice slice{signal.value};
+        ::verilator_utils::edge_detector rising_detector{slice, ::verilator_utils::edge_detector::rising};
+        ::verilator_utils::edge_detector falling_detector{slice, ::verilator_utils::edge_detector::falling};
+        ::verilator_utils::edge_detector both_detector{slice, ::verilator_utils::edge_detector::both};
 
         CHECK_FALSE(rising_detector());
         CHECK_FALSE(falling_detector());
@@ -123,8 +121,8 @@ TEST_SUITE("verilator_utils/task")
     TEST_CASE("edge_detector exposes and updates selected edge")
     {
         signal_state signal{};
-        ::verilator_utils::edge_detector detector{::verilator_utils::bit_slice<::CData>{signal.value},
-                                                  ::verilator_utils::edge_detector::rising};
+        const ::verilator_utils::bit_slice slice{signal.value};
+        ::verilator_utils::edge_detector detector{slice, ::verilator_utils::edge_detector::rising};
 
         CHECK_EQ(detector.edge_to_detect(), ::verilator_utils::edge_detector::rising);
         detector.set_edge_to_detect(::verilator_utils::edge_detector::falling);
@@ -262,11 +260,12 @@ TEST_SUITE("verilator_utils/task")
 
         const auto&& task{
             [&] -> ::verilator_utils::task<void> {
-                co_await ::verilator_utils::wait_posedge(::verilator_utils::bit_slice<::CData>{clk.value}, 2);
+                const ::verilator_utils::bit_slice slice{clk.value};
+                co_await ::verilator_utils::wait_posedge(slice, 2);
                 posedge_count = 2;
-                co_await ::verilator_utils::wait_negedge(::verilator_utils::bit_slice<::CData>{clk.value}, 1);
+                co_await ::verilator_utils::wait_negedge(slice, 1);
                 negedge_count = 1;
-                co_await ::verilator_utils::wait_alledge(::verilator_utils::bit_slice<::CData>{clk.value}, 2);
+                co_await ::verilator_utils::wait_alledge(slice, 2);
                 alledge_count = 2;
             },
         };
@@ -786,7 +785,8 @@ TEST_SUITE("verilator_utils/task")
         ::std::vector<::std::vector<bool>> results;
 
         ::verilator_utils::select_clock clock_selector{};
-        clock_selector.add_clock(::verilator_utils::bit_slice<::CData>{clk.value}, ::verilator_utils::edge_enum::rising);
+        const ::verilator_utils::bit_slice slice{clk.value};
+        clock_selector.add_clock(slice, ::verilator_utils::edge_enum::rising);
 
         auto selector_task{[&](this auto) -> ::verilator_utils::task<void> {
             for(auto i{0zu}; i != 3; ++i)
@@ -843,8 +843,10 @@ TEST_SUITE("verilator_utils/task")
         ::std::vector<::std::vector<bool>> results;
 
         ::verilator_utils::select_clock clock_selector{};
-        clock_selector.add_clock(::verilator_utils::bit_slice<::CData>{clk_a.value}, ::verilator_utils::edge_enum::rising);
-        clock_selector.add_clock(::verilator_utils::bit_slice<::CData>{clk_b.value}, ::verilator_utils::edge_enum::falling);
+        const ::verilator_utils::bit_slice slice_a{clk_a.value};
+        const ::verilator_utils::bit_slice slice_b{clk_b.value};
+        clock_selector.add_clock(slice_a, ::verilator_utils::edge_enum::rising);
+        clock_selector.add_clock(slice_b, ::verilator_utils::edge_enum::falling);
 
         auto selector_task{[&](this auto) -> ::verilator_utils::task<void> {
             for(auto i{0zu}; i != 2; ++i)
@@ -889,8 +891,10 @@ TEST_SUITE("verilator_utils/task")
         ::std::vector<bool> results;
 
         ::verilator_utils::select_clock clock_selector{};
-        clock_selector.add_clock(::verilator_utils::bit_slice<::CData>{clk_a.value}, ::verilator_utils::edge_enum::rising);
-        clock_selector.add_clock(::verilator_utils::bit_slice<::CData>{clk_b.value}, ::verilator_utils::edge_enum::rising);
+        const ::verilator_utils::bit_slice slice_a{clk_a.value};
+        const ::verilator_utils::bit_slice slice_b{clk_b.value};
+        clock_selector.add_clock(slice_a, ::verilator_utils::edge_enum::rising);
+        clock_selector.add_clock(slice_b, ::verilator_utils::edge_enum::rising);
 
         auto selector_task{[&](this auto) -> ::verilator_utils::task<void> {
             auto triggered{co_await clock_selector};
@@ -917,7 +921,8 @@ TEST_SUITE("verilator_utils/task")
         ::std::vector<bool> results;
 
         ::verilator_utils::select_clock clock_selector{};
-        clock_selector.add_clock(::verilator_utils::bit_slice<::CData>{clk.value}, ::verilator_utils::edge_enum::rising);
+        const ::verilator_utils::bit_slice slice{clk.value};
+        clock_selector.add_clock(slice, ::verilator_utils::edge_enum::rising);
 
         // 检测器创建后、任务运行前时钟已跳变，等待时无需挂起
         clk.value = 1u;

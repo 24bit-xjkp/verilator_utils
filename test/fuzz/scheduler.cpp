@@ -841,7 +841,7 @@ namespace
                         case verify_op_t::verify_at_clock:
                             co_await ::verilator_utils::verify_at(
                                 *ctx.clk,
-                                ::verilator_utils::default_event_callback{[&ctx] { return static_cast<bool>(*ctx.signal); }},
+                                [&ctx] { return static_cast<bool>(*ctx.signal); },
                                 [] {});
                             break;
                         case verify_op_t::verify_at_reset: co_await ::verilator_utils::verify_at(*ctx.rst, [] {}); break;

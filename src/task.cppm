@@ -123,29 +123,20 @@ namespace verilator_utils::detail
     /**
      * @brief 实现事件触发功能的可等待体
      *
+     * @tparam callback_t 事件回调类型
      */
+    template <::verilator_utils::is_event_callback callback_t>
     struct event_awaiter
     {
         /// 事件回调，用于判断事件是否触发
-        ::verilator_utils::default_event_callback event_callback;
-
-        /**
-         * @brief 初始化可等待体
-         *
-         * @tparam callback_t 事件回调类型
-         * @param callback 事件回调函数
-         */
-        template <::verilator_utils::is_event_callback callback_t>
-        explicit event_awaiter(callback_t&& callback) : event_callback{::std::forward<callback_t>(callback)}
-        {
-        }
+        callback_t event_callback;
 
         /**
          * @brief 判断是否立即就绪
          *
          * @return 是否立即就绪
          */
-        [[nodiscard]] bool await_ready() const { return event_callback(); }
+        [[nodiscard]] bool await_ready() { return event_callback(); }
 
         /**
          * @brief 挂起等待，将当前任务加入事件队列
@@ -155,7 +146,7 @@ namespace verilator_utils::detail
         void await_suspend(::verilator_utils::is_coroutine_handle auto handle)
         {
             auto scheduler{handle.promise().check_scheduler()};
-            scheduler->register_event(event_callback, handle);
+            scheduler->register_event({::std::addressof(event_callback), do_callback}, handle);
         }
 
         /**
@@ -163,6 +154,9 @@ namespace verilator_utils::detail
          *
          */
         static void await_resume() noexcept {}
+
+    private:
+        static bool do_callback(void* self) { return (*static_cast<callback_t*>(self))(); }
     };
 
     /**
@@ -176,8 +170,6 @@ namespace verilator_utils::detail
         scheduler_t& scheduler;
         /// 目标评估阶段
         scheduler_t::eval_stage_enum eval_stage;
-        /// 事件回调，用于判断事件是否触发
-        ::verilator_utils::default_event_callback event_callback{};
 
         /**
          * @brief 构造可等待体
@@ -207,16 +199,10 @@ namespace verilator_utils::detail
          * @param handle 当前协程的句柄
          */
         void await_suspend(::verilator_utils::is_coroutine_handle auto handle)
-        {
-            set_event_callback();
-            scheduler.register_event(event_callback, handle);
-        }
+        { scheduler.register_event({this, do_callback}, handle); }
 
-        // 绕过lld开启lto时崩溃的问题
-        void set_event_callback()
-        {
-            event_callback = [this] noexcept { return await_ready(); };
-        }
+    private:
+        static bool do_callback(void* self) { return static_cast<eval_stage_awaiter*>(self)->await_ready(); }
     };
 
     /**
@@ -384,7 +370,7 @@ export namespace verilator_utils
      * @return 可等待体
      */
     template <::verilator_utils::is_event_callback callback_t>
-    [[nodiscard]] ::verilator_utils::detail::event_awaiter wait_event(callback_t&& callback)
+    [[nodiscard]] auto wait_event(callback_t&& callback)
     { return ::verilator_utils::detail::event_awaiter{::std::forward<callback_t>(callback)}; }
 
     /**
@@ -412,11 +398,13 @@ export namespace verilator_utils
         /**
          * @brief 构造边沿检测器对象
          *
+         * @tparam slice_type 信号切片类型
          * @param bit 要检测的信号
          * @param edge_to_detect 要检测的边沿
          */
-        edge_detector(const ::verilator_utils::is_bit_slice auto& bit, ::verilator_utils::edge_enum edge_to_detect) :
-            callback{[bit] { return static_cast<bool>(bit); }}, previous_value{static_cast<bool>(bit)},
+        template <::verilator_utils::is_bit_slice slice_type>
+        edge_detector(const slice_type& bit, ::verilator_utils::edge_enum edge_to_detect) :
+            callback{::std::addressof(bit), do_callback<slice_type>}, previous_value{static_cast<bool>(bit)},
             edge_to_detect_{edge_to_detect}
         {
         }
@@ -459,7 +447,11 @@ export namespace verilator_utils
         }
 
     private:
-        ::verilator_utils::default_event_callback callback;
+        template <::verilator_utils::is_bit_slice slice_type>
+        static bool do_callback(const void* bit) noexcept
+        { return static_cast<bool>(*static_cast<const slice_type*>(bit)); }
+
+        ::verilator_utils::detail::callback_wrapper<true, bool(const void*) noexcept> callback;
         bool previous_value;
         ::verilator_utils::edge_enum edge_to_detect_;
     };
@@ -473,10 +465,11 @@ export namespace verilator_utils
          * @param edge_to_detect 要等待的边沿类型
          * @param edge_to_wait 要等待到边沿数量
          * @return event_awaiter 可等待体
+         * @note 信号切片的生命周期应不短于可等待体
          */
-        [[nodiscard]] ::verilator_utils::detail::event_awaiter wait_edge(const ::verilator_utils::is_bit_slice auto& bit,
-                                                                         ::verilator_utils::edge_enum edge_to_detect,
-                                                                         ::std::size_t edge_to_wait = 1)
+        [[nodiscard]] auto wait_edge(const ::verilator_utils::is_bit_slice auto& bit,
+                                     ::verilator_utils::edge_enum edge_to_detect,
+                                     ::std::size_t edge_to_wait = 1)
         {
             ::verilator_utils::check{}(edge_to_wait != 0, "要等待的边沿数量不能为0"sv);
             return ::verilator_utils::wait_event(
@@ -494,9 +487,9 @@ export namespace verilator_utils
      * @param edge_to_wait 要等待到边沿数量
      * @return event_awaiter 可等待体
      * @note 可用于编写参考模型，在测试激励中通常应该使用wait_verify
+     * @note 信号切片的生命周期应不短于可等待体
      */
-    [[nodiscard]] ::verilator_utils::detail::event_awaiter wait_posedge(const ::verilator_utils::is_bit_slice auto& bit,
-                                                                        ::std::size_t edge_to_wait = 1)
+    [[nodiscard]] auto wait_posedge(const ::verilator_utils::is_bit_slice auto& bit, ::std::size_t edge_to_wait = 1)
     { return ::verilator_utils::detail::wait_edge(bit, ::verilator_utils::edge_enum::rising, edge_to_wait); }
 
     /**
@@ -506,9 +499,9 @@ export namespace verilator_utils
      * @param edge_to_wait 要等待到边沿数量
      * @return event_awaiter 可等待体
      * @note 可用于编写参考模型，在测试激励中通常应该使用wait_stimulate
+     * @note 信号切片的生命周期应不短于可等待体
      */
-    [[nodiscard]] ::verilator_utils::detail::event_awaiter wait_negedge(const ::verilator_utils::is_bit_slice auto& bit,
-                                                                        ::std::size_t edge_to_wait = 1)
+    [[nodiscard]] auto wait_negedge(const ::verilator_utils::is_bit_slice auto& bit, ::std::size_t edge_to_wait = 1)
     { return ::verilator_utils::detail::wait_edge(bit, ::verilator_utils::edge_enum::falling, edge_to_wait); }
 
     /**
@@ -518,9 +511,9 @@ export namespace verilator_utils
      * @param edge_to_wait 要等待到边沿数量
      * @return event_awaiter 可等待体
      * @note 在测试激励中很少使用
+     * @note 信号切片的生命周期应不短于可等待体
      */
-    [[nodiscard]] ::verilator_utils::detail::event_awaiter wait_alledge(const ::verilator_utils::is_bit_slice auto& bit,
-                                                                        ::std::size_t edge_to_wait = 1)
+    [[nodiscard]] auto wait_alledge(const ::verilator_utils::is_bit_slice auto& bit, ::std::size_t edge_to_wait = 1)
     { return ::verilator_utils::detail::wait_edge(bit, ::verilator_utils::edge_enum::both, edge_to_wait); }
 
     /**
@@ -557,13 +550,13 @@ namespace verilator_utils::detail
         ::std::size_t edge_to_wait;
         /// 目标评估阶段
         scheduler_t::eval_stage_enum eval_stage;
-        /// 事件回调，用于判断事件是否触发
-        ::verilator_utils::default_event_callback event_callback{};
+        /// 调度器指针
+        scheduler_t* scheduler{};
 
         explicit wait_edge_and_eval_stage_awaiter(::verilator_utils::edge_detector edge_detector,
                                                   ::std::size_t edge_to_wait,
                                                   scheduler_t::eval_stage_enum eval_stage) :
-            ::std::suspend_always{}, edge_detector{::std::move(edge_detector)}, edge_to_wait{edge_to_wait}, eval_stage{eval_stage}
+            ::std::suspend_always{}, edge_detector{edge_detector}, edge_to_wait{edge_to_wait}, eval_stage{eval_stage}
         {
         }
 
@@ -574,17 +567,16 @@ namespace verilator_utils::detail
          */
         void await_suspend(::verilator_utils::is_coroutine_handle auto handle)
         {
-            scheduler_t* scheduler{handle.promise().check_scheduler()};
-            set_event_callback(scheduler);
-            scheduler->register_event(event_callback, handle);
+            scheduler = handle.promise().check_scheduler();
+            scheduler->register_event({this, do_callback}, handle);
         }
 
-        void set_event_callback(const scheduler_t* scheduler)
+    private:
+        static bool do_callback(void* ptr)
         {
-            event_callback = [this, scheduler] {
-                edge_to_wait -= edge_detector();
-                return edge_to_wait == 0 && scheduler->eval_stage() == eval_stage;
-            };
+            auto& self{*static_cast<wait_edge_and_eval_stage_awaiter*>(ptr)};
+            self.edge_to_wait -= static_cast<::std::size_t>(self.edge_detector());
+            return self.edge_to_wait == 0 && self.scheduler->eval_stage() == self.eval_stage;
         }
     };
 
@@ -697,10 +689,11 @@ export namespace verilator_utils
      * @return 同步任务
      * @note 等待到edge_to_wait个给定边沿后的给定评估阶段
      * @note 默认为上升沿且电路 **评估完成后 ** 进行验证
+     * @note 回调函数的生命周期应不短于该协程
      */
     [[nodiscard]] ::verilator_utils::task<void>
         verify_at(const ::verilator_utils::bit_slice<::CData>& env,
-                  ::std::function<void()> verify_callback,
+                  ::std::function_ref<void()> verify_callback,
                   ::std::size_t edge_to_wait = 1,
                   ::verilator_utils::edge_enum edge = ::verilator_utils::edge_enum::rising,
                   ::verilator_utils::eval_scheduler::eval_stage_enum eval_stage =
@@ -723,11 +716,12 @@ export namespace verilator_utils
      * @return 同步任务
      * @note 等待直到event_callback为true，至少等待一个时钟沿
      * @note 默认为上升沿且电路 **评估完成后 ** 进行验证
+     * @note 回调函数的生命周期应不短于该协程
      */
     [[nodiscard]] ::verilator_utils::task<void>
         verify_at(const ::verilator_utils::bit_slice<::CData>& clk,
-                  ::verilator_utils::default_event_callback event_callback,
-                  ::std::function<void()> verify_callback,
+                  ::std::function_ref<bool()> event_callback,
+                  ::std::function_ref<void()> verify_callback,
                   ::verilator_utils::edge_enum edge = ::verilator_utils::edge_enum::rising,
                   ::verilator_utils::eval_scheduler::eval_stage_enum eval_stage =
                       ::verilator_utils::eval_scheduler::eval_stage_enum::after_dut_eval)
@@ -878,8 +872,6 @@ export namespace verilator_utils
         struct select_clock_awaiter
         {
             ::std::vector<clock_trigger>& clk_list;
-            /// 事件回调，用于轮询检测时钟边沿
-            ::verilator_utils::default_event_callback event_callback{};
 
             bool await_ready()
             {
@@ -890,15 +882,17 @@ export namespace verilator_utils
 
             void await_suspend(::verilator_utils::is_coroutine_handle auto handle)
             {
-                event_callback = [this] { return await_ready(); };
                 auto scheduler{handle.promise().check_scheduler()};
-                scheduler->register_event(event_callback, handle);
+                scheduler->register_event({this, do_callback}, handle);
             }
 
             [[nodiscard]] auto await_resume() const
             {
                 return clk_list | ::std::views::transform([](const clock_trigger& clk) { return clk.triggered; });
             }
+
+        private:
+            static bool do_callback(void* self) { return static_cast<select_clock_awaiter*>(self)->await_ready(); }
         };
 
     public:
@@ -907,10 +901,14 @@ export namespace verilator_utils
          *
          * @param clk 时钟信号
          * @param edge_to_detect 要检测的边沿
+         * @note 信号切片的生命周期应不短于该对象
          */
         void add_clock(const ::verilator_utils::bit_slice<::CData>& clk,
                        ::verilator_utils::edge_enum edge_to_detect = ::verilator_utils::edge_enum::rising)
         { clk_list.emplace_back(::verilator_utils::edge_detector{clk, edge_to_detect}); }
+
+        void add_clock(::verilator_utils::bit_slice<::CData>&& clk,
+                       ::verilator_utils::edge_enum edge_to_detect = ::verilator_utils::edge_enum::rising) = delete;
 
         /**
          * @brief 等待某个边沿触发

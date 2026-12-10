@@ -1303,9 +1303,6 @@ export namespace verilator_utils
     template <typename type>
     concept is_event_callback = ::std::is_invocable_r_v<bool, type>;
 
-    /// 默认事件生成器类型
-    using default_event_callback = ::std::function<bool()>;
-
     /**
      * @brief 带有挂起队列的设施的基类
      *
@@ -1415,6 +1412,9 @@ namespace verilator_utils::detail
     /// 等待队列类型
     using wait_queue_t = ::std::flat_multiset<::verilator_utils::detail::wait_queue_element, ::std::greater<>>;
 
+    /// 默认事件生成器类型
+    using default_event_callback = ::verilator_utils::detail::callback_wrapper<false, bool(void*)>;
+
     /**
      * @brief 事件队列的元素类型
      *
@@ -1422,15 +1422,11 @@ namespace verilator_utils::detail
     struct event_queue_element
     {
         /// 事件回调函数，判断事件是否完成
-        ::verilator_utils::default_event_callback* event_callback;
+        ::verilator_utils::detail::default_event_callback event_callback;
         /// 协程状态对
         ::verilator_utils::detail::coroutine_pair pair;
 
-        [[nodiscard]] bool is_ready() const
-        {
-            ::verilator_utils::check{}(event_callback != nullptr, "事件回调不能为空"sv);
-            return (*event_callback)();
-        }
+        [[nodiscard]] bool is_ready() { return event_callback(); }
     };
 
     /// 事件队列类型
@@ -1979,8 +1975,9 @@ namespace verilator_utils
          * @param callback 事件回调函数
          * @param pair 协程状态对
          */
-        void register_event(::verilator_utils::default_event_callback& callback, ::verilator_utils::detail::coroutine_pair pair)
-        { event_queue.emplace_back(&callback, pair); }
+        void register_event(::verilator_utils::detail::default_event_callback callback,
+                            ::verilator_utils::detail::coroutine_pair pair)
+        { event_queue.emplace_back(callback, pair); }
 
         /**
          * @brief 将等待时间舍入到时间精度

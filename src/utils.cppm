@@ -1789,3 +1789,25 @@ export namespace verilator_utils::detail
     };
 #endif
 }  // namespace verilator_utils::detail
+
+namespace verilator_utils::detail
+{
+    /**
+     * @brief 引用语义的回调函数包装器
+     *
+     * @tparam callable 可调用类型
+     */
+    template <bool const_ptr, typename callable>
+    struct callback_wrapper
+    {
+        using ptr_t = ::std::conditional_t<const_ptr, const void*, void*>;
+        ptr_t ptr;
+        callable* callback;
+
+        template <typename... args_t>
+            requires (::std::invocable<callable, ptr_t, args_t...>)::std::invoke_result_t<callable, ptr_t, args_t...>
+        operator() (args_t&&... args) noexcept(
+            noexcept(::std::invoke(*callback, ::std::declval<ptr_t>(), ::std::declval<args_t>()...)))
+        { return ::std::invoke(*callback, ptr, ::std::forward<args_t>(args)...); }
+    };
+}  // namespace verilator_utils::detail
