@@ -1069,7 +1069,7 @@ namespace verilator_utils
         }
         catch(...)
         {
-            ::std::terminate();
+            ::std::unreachable();
         }
     }
 }  // namespace verilator_utils
@@ -1537,7 +1537,7 @@ namespace verilator_utils
          * @brief 评估等待队列，推进时间步，将就绪协程放入就绪队列
          *
          */
-        void wait_queue_eval()
+        void wait_queue_eval() noexcept
         {
             if(!wait_queue.empty())
             {
@@ -1550,7 +1550,7 @@ namespace verilator_utils
                 {
                     if(auto&& [task_target_time, pair]{underlying_vector.back()}; task_target_time == target_time)
                     {
-                        ready_queue.emplace_back(pair);
+                        register_ready(pair);
                         underlying_vector.pop_back();
                     }
                     else
@@ -1574,7 +1574,7 @@ namespace verilator_utils
             {
                 if(auto&& ref{event_queue[index]}; ref.is_ready())
                 {
-                    ready_queue.emplace_back(ref.pair);
+                    register_ready(ref.pair);
                     ref = event_queue.back();
                     event_queue.pop_back();
                     any_coroutine_ready = true;
@@ -2052,7 +2052,7 @@ namespace verilator_utils
             }
             catch(...)
             {
-                ::std::terminate();
+                ::std::unreachable();
             }
         }
 

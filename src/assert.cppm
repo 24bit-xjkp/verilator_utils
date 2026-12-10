@@ -256,7 +256,7 @@ export namespace verilator_utils
             }
             catch(...)
             {
-                ::std::terminate();
+                ::std::unreachable();
             }
         }
 
@@ -424,7 +424,7 @@ namespace verilator_utils
                     }
                     catch(...)
                     {
-                        ::std::terminate();
+                        ::std::unreachable();
                     }
                 }
                 else
@@ -459,7 +459,7 @@ namespace verilator_utils
                     }
                     catch(...)
                     {
-                        ::std::terminate();
+                        ::std::unreachable();
                     }
                 }
                 else
