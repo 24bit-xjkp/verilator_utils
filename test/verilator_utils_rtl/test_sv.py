@@ -159,6 +159,14 @@ class TestVector:
         with pytest.raises(AssertionError, match="不受支持的类型"):
             ctx.vector("v", True, packed_dims=[cast(Any, "x")])
 
+    def test_generator_dims_are_not_consumed(self) -> None:
+        """一次性迭代器作为维度时不能被表达式构建过程消费殆尽"""
+        ctx = make_ctx()
+        node = ctx.vector("sig", True, (dim for dim in [8]), (dim for dim in [3]))
+        assert node.packed_dims == [8]
+        assert node.unpacked_dims == [3]
+        assert node.expr == "logic signed [7:0] sig[3]"
+
     def test_vector_type_enum(self) -> None:
         ctx = make_ctx()
         names = {member.name for member in ctx.vector_type}
@@ -207,6 +215,18 @@ class TestAssign:
         ctx = make_ctx()
         b = ctx.vector("b", False, [1])
         assert ctx.assign(b, np.array([1])) == "logic [0:0] b = 1"
+
+    def test_generator_packed_dim_keeps_width(self) -> None:
+        ctx = make_ctx()
+        a = ctx.vector("a", True, (dim for dim in [8]))
+        assert ctx.assign(a, 100) == "logic signed [7:0] a = 100"
+
+    def test_single_float_element_array_to_scalar_raises(self) -> None:
+        """单元素浮点数组不应被静默截断成整数"""
+        ctx = make_ctx()
+        a = ctx.vector("a", True, [16])
+        with pytest.raises(AssertionError, match="必须为整数"):
+            ctx.assign(a, np.array([1.9]))
 
     def test_array_to_scalar_too_many_values_raises(self) -> None:
         ctx = make_ctx()
@@ -424,3 +444,18 @@ class TestSystemVerilogFile:
             ctx.write_sequence("logic x;")
         assert path.exists()
         assert "verible-verilog-format运行失败" in capsys.readouterr().out
+
+    def test_format_tool_success_no_warning(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        import verilator_utils_rtl.sv as sv_module
+
+        fake_tool = tmp_path / "fake-verible-format"
+        fake_tool.write_text("#!/bin/sh\nexit 0\n")
+        fake_tool.chmod(0o755)
+        monkeypatch.setattr(sv_module, "find_tool", lambda _: fake_tool)
+        path = tmp_path / "module.sv"
+        with system_verilog(path, format=True) as ctx:
+            ctx.write_sequence("logic x;")
+        assert path.read_text() == "logic x;\n"
+        assert capsys.readouterr().out == ""

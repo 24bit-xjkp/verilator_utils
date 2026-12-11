@@ -101,6 +101,8 @@ def linear_scale_param(x: ndarray, width: int, signed: bool = True, guard: float
     Returns:
         float | None: 缩放因子，求解失败时为None
     """
+    assert width > 0, "信号位宽必须为正数"
+    assert 0.0 <= guard < 1, f"保护空间{guard}超出取值范围[0, 1)"
     x_min, x_max = float(np.min(x)), float(np.max(x))
     if not signed and math.copysign(1.0, x_min) != math.copysign(1.0, x_max):
         return None
@@ -169,6 +171,7 @@ def width_cast(x: NDArray[np.int64], width: int) -> NDArray[np.uint64]:
         NDArray[np.uint64]: 截断后的数组
     """
     assert width > 0, "信号位宽必须为正数"
+    assert width <= 64, "信号位宽不能超过64"
     y = x.astype(np.uint64)
     y &= (1 << width) - 1
     return y
@@ -224,6 +227,7 @@ class nco:
             NDArray[np.float64]: 时间数组
         """
         fs, n, t0 = float(fs), round(n), float(t0)
+        assert fs > 0, "采样率必须为正数"
         assert n > 0, "样本点数必须为正数"
         final_t = t0 + (n - 1) / fs
         return np.linspace(t0, final_t, n, dtype=np.float64)
@@ -237,6 +241,7 @@ class nco:
             fs (int | float): 采样率
         """
         nyquist_freq = fs / 2
+        assert nyquist_freq > 0, "采样率必须为正数"
         if isinstance(f, ndarray):
             assert np.all(f <= nyquist_freq).item(), f"信号频率超过尼奎斯特频率{nyquist_freq}"
         else:
@@ -302,7 +307,9 @@ class nco:
             t = n_t
             # 尝试从时间数组中推导采样率
             if fs is None and t.ndim == 1 and len(t) >= 2:
-                fs = 1.0 / (float(t[1]) - float(t[0]))
+                dt = float(t[1]) - float(t[0])
+                assert dt > 0, "时间数组必须严格递增"
+                fs = 1.0 / dt
             if fs is not None:
                 nco.__check_nyquist_freq(f, fs)
             phase = (2 * np.pi * f * t + phi).astype(np.float64)
@@ -443,7 +450,7 @@ def clog2(x: int) -> int:
     Returns:
         int: 最小位数
     """
-    assert x > 0
+    assert x > 0, "必须是正数"
     return math.ceil(math.log2(x))
 
 
@@ -499,4 +506,4 @@ def linear2dB(linear: int | float | ndarray, ref: int | float | ndarray | None =
             ratio = np.where(zero_ref, 1.0, linear) / np.where(zero_ref, 1.0, ref_array)
             return np.where(zero_ref, inf_dB, factor * np.log10(ratio))
         case _:
-            raise f"不支持的类型: {type(linear)}"
+            raise TypeError(f"不支持的类型: {type(linear)}")

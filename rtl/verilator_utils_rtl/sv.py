@@ -31,7 +31,7 @@ class system_verilog_context:
             indent (int | None, optional): 语句的缩进层级，为None使用上下文中记录的层级
 
         Returns:
-            str: _description_
+            str: 带缩进和换行的SystemVerilog语句
         """
         actual_indent = self.__indent if indent is None else indent
         return f"{self.__indent_str * actual_indent}{sequence}\n"
@@ -137,6 +137,9 @@ class system_verilog_context:
         Returns:
             vector_context: 描述向量的节点
         """
+        # 先物化维度，避免一次性迭代器在构造表达式时被消费殆尽
+        packed_dims = [*packed_dims]
+        unpacked_dims = [*unpacked_dims]
         vector_type_str = vector_type.name + " "
         signed_str = "signed " if signed else ""
 
@@ -239,6 +242,8 @@ class system_verilog_context:
                     width = packed_dim if isinstance(packed_dim, int) else typing.cast(int, packed_dim.value)
                 if len(lhs.unpacked_dims) == 0:
                     assert isinstance(rhs, int) or rhs.size == 1, "非数组只支持一个值"
+                    if isinstance(rhs, ndarray):
+                        assert np.issubdtype(rhs.dtype, np.integer), f"rhs的数据类型必须为整数，实际为{rhs.dtype}"
                     value = int(rhs if isinstance(rhs, int) else rhs.item())
                     check_range(value, width, signed)
                     rhs_str = format(value, width)
@@ -310,7 +315,7 @@ class system_verilog_context:
         level: int
 
     def localparam(self, lhs: assignable_node, rhs: assignable_value, format: literal_format = literal_format.none) -> localparam_node:
-        """创建参数节点
+        """创建局部参数节点
 
         Args:
             lhs (assignable_node): 左节点
@@ -336,10 +341,10 @@ class system_verilog_context:
         """创建package上下文
 
         Args:
-            name (str): _description_
+            name (str): package名称
 
         Yields:
-            Generator[package_context, Any, None]: _description_
+            Generator[package_context, Any, None]: package上下文对象
         """
         self.write_sequence(f"package {name};")
         with self.enter_context():

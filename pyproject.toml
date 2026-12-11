@@ -45,6 +45,11 @@ module = "depfinder.*"
 ignore_missing_imports = true
 strict = true
 
+# argcomplete是可选依赖，未安装时也不应影响类型检查
+[[tool.mypy.overrides]]
+module = ["argcomplete", "argcomplete.*"]
+ignore_missing_imports = true
+
 [tool.black]
 line-length = 140
 skip-string-normalization = false

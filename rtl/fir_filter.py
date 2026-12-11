@@ -132,8 +132,8 @@ class sim_env:
         if output_dir is None:
             output_dir = config.data_output_dir
 
-        print(f"冲激响应对称：{self.is_kernel_sym}")
-        print(f"带附加相移的冲激响应对称：{self.is_shifted_kernel_sym}")
+        rtl.logger.info(f"冲激响应对称：{self.is_kernel_sym}")
+        rtl.logger.info(f"带附加相移的冲激响应对称：{self.is_shifted_kernel_sym}")
 
         with rtl.process_figure(optimize_svg, jobs) as proc:
 

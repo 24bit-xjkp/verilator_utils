@@ -145,6 +145,11 @@ class TestCreateFigures:
         fig, _ = viz.create_figures(1, 1, (6, 4), figure_kwargs={"facecolor": "red"})
         assert fig.get_facecolor() == (1.0, 0.0, 0.0, 1.0)
 
+    def test_subfigures_kwargs(self) -> None:
+        fig, subs = viz.create_figures(1, 2, (8, 4), True, subfigures_kwargs={"wspace": 0.5})
+        assert subs.shape == (2,)
+        assert len(fig.subfigs) == 2
+
 
 class TestFigureEnv:
     def test_yields_and_closes(self) -> None:
@@ -255,6 +260,11 @@ class TestVisualizeWaveform:
         with pytest.raises(AssertionError, match="只接受一维数组"):
             viz.visualize_waveform(ax, np.zeros((2, 2)), np.zeros((2, 2)))
 
+    def test_empty_arrays_raise(self) -> None:
+        _, ax = make_axes()
+        with pytest.raises(AssertionError, match="时间数组不能为空"):
+            viz.visualize_waveform(ax, np.array([]), np.array([]))
+
 
 class TestVisualizeSpectrogram:
     def test_double_sided_fftshift(self) -> None:
@@ -299,6 +309,21 @@ class TestVisualizeSpectrogram:
         f = np.linspace(0.0, 400.0, 128)
         viz.visualize_spectrogram(ax, f, np.ones(128), unit=viz.freq_unit.kHz)
         assert ax.get_xlabel() == "频率 (kHz)"
+
+    def test_explicit_unit_still_shifts_two_sided(self) -> None:
+        """显式指定单位时，降序的双边谱仍需要搬移到升序"""
+        _, ax = make_axes()
+        f = scipy.fft.fftfreq(128, 1 / 1000.0)
+        x = np.linspace(1.0, 2.0, 128)
+        viz.visualize_spectrogram(ax, f, x, unit=viz.freq_unit.Hz)
+        assert ax.get_title() == "双边幅度谱"
+        np.testing.assert_allclose(as_float64(ax.lines[0].get_xdata()), scipy.fft.fftshift(f))
+        np.testing.assert_allclose(as_float64(ax.lines[0].get_ydata()), scipy.fft.fftshift(x))
+
+    def test_empty_arrays_raise(self) -> None:
+        _, ax = make_axes()
+        with pytest.raises(AssertionError, match="频率数组不能为空"):
+            viz.visualize_spectrogram(ax, np.array([]), np.array([]))
 
     def test_length_mismatch_raises(self) -> None:
         _, ax = make_axes()
@@ -434,19 +459,30 @@ class TestFigureProcessor:
         proc(fig, png_path)
         assert png_path.exists()
 
+    def test_saves_passed_figure_not_current(self, tmp_path: Path) -> None:
+        """保存的应当是被传入的图片，而不是当前活动的图片"""
+        fig_red = plt.figure(facecolor="red")
+        fig_blue = plt.figure(facecolor="blue")
+        plt.figure(fig_blue.number)
+        proc = viz.figure_processor(None)
+        out = tmp_path / "out.png"
+        proc(fig_red, out)
+        image = plt.imread(out)
+        np.testing.assert_allclose(image[0, 0, :3], (1.0, 0.0, 0.0))
+
     def test_show_in_notebook(self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
         monkeypatch.setattr(viz, "is_in_notebook", lambda: True)
-        shown: list[Figure] = []
+        calls: list[tuple[tuple[Any, ...], dict[str, Any]]] = []
 
-        def fake_show(fig: Figure) -> None:
-            shown.append(fig)
+        def fake_show(*args: Any, **kwargs: Any) -> None:
+            calls.append((args, kwargs))
 
         monkeypatch.setattr(plt, "show", fake_show)
         fig = plt.figure()
         out = tmp_path / "out.svg"
         proc = viz.figure_processor(None)
         proc(fig, out)
-        assert shown == [fig]
+        assert calls == [((), {})]
         assert not out.exists()
 
     def test_warns_when_svgo_missing(self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:

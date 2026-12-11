@@ -33,7 +33,7 @@ for module in dependencies.required_modules:
             deps.add(str(source_path.relative_to(project_root)))
 deps.add(str(script_path.relative_to(project_root)))
 
-output_str = "\n".join(deps)
+output_str = "\n".join(sorted(deps))
 if args.output:
     output_path = Path(args.output)
     output_path.parent.mkdir(parents=True, exist_ok=True)

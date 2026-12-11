@@ -13,7 +13,7 @@ def find_tool(name: str) -> Path | None:
     """查找工具所在路径，带有缓存
 
     Args:
-        name (str): _工具名称
+        name (str): 工具名称
 
     Returns:
         Path | None: 工具所在路径，未找到为None
@@ -74,7 +74,7 @@ class basic_config:
         """
         cls.data_output_dir = Path(args.data_output_dir)
         cls.source_output_dir = Path(args.source_output_dir)
-        cls.quiet = args.quiet is not None
+        cls.quiet = args.quiet
         if args.jobs != 0:
             cls.jobs = args.jobs
         assert cls.jobs > 0, "并发数必须是正数"
@@ -94,7 +94,8 @@ class basic_config:
             import argcomplete
 
             argcomplete.autocomplete(parser)
-        except:
+        except Exception:
+            # argcomplete是可选依赖，其内部失败也不应影响脚本正常运行
             pass
 
 
@@ -106,6 +107,7 @@ def is_in_notebook() -> bool:
 
 
 class logger:
+    """统一的信息输出接口，安静模式下不输出任何内容"""
 
     @classmethod
     def warning(cls, msg: str) -> None:

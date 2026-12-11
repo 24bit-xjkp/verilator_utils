@@ -98,14 +98,20 @@ class TestBasicConfigDefaults:
         basic_config.parse(parser.parse_args(["-q"]))
         assert basic_config.quiet is True
 
-    def test_parse_without_quiet_keeps_quiet_true(self) -> None:
-        """现状：parse中`cls.quiet = args.quiet is not None`与register的default=False
-        组合导致未传-q时quiet同样被置为True（疑似实现缺陷，若修正需同步修改本用例）"""
+    def test_parse_without_quiet_sets_false(self) -> None:
+        """未传-q时quiet为False，日志应正常输出"""
         parser = argparse.ArgumentParser()
         basic_config.register(parser)
-        basic_config.quiet = False
+        basic_config.quiet = True
         basic_config.parse(parser.parse_args([]))
-        assert basic_config.quiet is True
+        assert basic_config.quiet is False
+
+    def test_parse_without_quiet_allows_logging(self, capsys: pytest.CaptureFixture[str]) -> None:
+        parser = argparse.ArgumentParser()
+        basic_config.register(parser)
+        basic_config.parse(parser.parse_args([]))
+        logger.info("visible")
+        assert capsys.readouterr().out == "visible\n"
 
     def test_parse_jobs_zero_keeps_default(self) -> None:
         parser = argparse.ArgumentParser()
@@ -148,6 +154,11 @@ class TestSetupArgcomplete:
             raise RuntimeError("boom")
 
         monkeypatch.setattr(argcomplete, "autocomplete", boom)
+        basic_config.setup_argcomplete(argparse.ArgumentParser())
+
+    def test_missing_argcomplete_is_swallowed(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """argcomplete未安装时导入失败不应影响脚本运行"""
+        monkeypatch.setitem(sys.modules, "argcomplete", None)
         basic_config.setup_argcomplete(argparse.ArgumentParser())
 
 

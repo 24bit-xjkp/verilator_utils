@@ -2,6 +2,7 @@
 
 import math
 import warnings
+from typing import Any, cast
 
 import numpy as np
 import pytest
@@ -150,6 +151,15 @@ class TestLinearScaleParam:
         assert factor_zero_guard == pytest.approx(31.75)
         assert factor_half_guard == pytest.approx(31.75 * 0.5)
 
+    def test_invalid_width(self) -> None:
+        with pytest.raises(AssertionError, match="信号位宽必须为正数"):
+            linear_scale_param(np.array([1.0]), 0, True)
+
+    @pytest.mark.parametrize("guard", [1.0, -0.1, 1.5])
+    def test_invalid_guard(self, guard: float) -> None:
+        with pytest.raises(AssertionError, match="保护空间"):
+            linear_scale_param(np.array([1.0]), 8, True, guard=guard)
+
 
 class TestLinearScale:
     def test_width_mode(self) -> None:
@@ -191,6 +201,10 @@ class TestWidthCast:
     def test_invalid_width(self) -> None:
         with pytest.raises(AssertionError, match="信号位宽必须为正数"):
             width_cast(np.array([1], dtype=np.int64), 0)
+
+    def test_width_above_64_raises(self) -> None:
+        with pytest.raises(AssertionError, match="信号位宽不能超过64"):
+            width_cast(np.array([1], dtype=np.int64), 65)
 
 
 class TestInRange:
@@ -253,6 +267,11 @@ class TestNcoTime:
         with pytest.raises(AssertionError, match="样本点数必须为正数"):
             nco.time(10, n)
 
+    @pytest.mark.parametrize("fs", [0, -10])
+    def test_non_positive_fs_raises(self, fs: int) -> None:
+        with pytest.raises(AssertionError, match="采样率必须为正数"):
+            nco.time(fs, 3)
+
 
 class TestNcoSine:
     def test_basic_n_form(self) -> None:
@@ -311,6 +330,21 @@ class TestNcoSine:
         with pytest.raises(AssertionError, match="样本点数必须为正数"):
             nco.sine(1.0, 1.0, 0.0, n, 4)
 
+    @pytest.mark.parametrize("fs", [0, -4])
+    def test_non_positive_fs_raises(self, fs: int) -> None:
+        with pytest.raises(AssertionError, match="采样率必须为正数"):
+            nco.sine(1.0, 1.0, 0.0, 5, fs)
+
+    def test_non_increasing_t_raises(self) -> None:
+        t = np.linspace(1.0, 0.0, 5)
+        with pytest.raises(AssertionError, match="时间数组必须严格递增"):
+            nco.sine(1.0, 1.0, 0.0, t)
+
+    def test_constant_t_raises(self) -> None:
+        t = np.ones(5)
+        with pytest.raises(AssertionError, match="时间数组必须严格递增"):
+            nco.sine(1.0, 1.0, 0.0, t)
+
 
 class TestNcoSinCos:
     def test_cos(self) -> None:
@@ -364,7 +398,7 @@ class TestClog2:
 
     @pytest.mark.parametrize("x", [0, -1, -100])
     def test_non_positive_raises(self, x: int) -> None:
-        with pytest.raises(AssertionError):
+        with pytest.raises(AssertionError, match="必须是正数"):
             clog2(x)
 
 
@@ -431,3 +465,7 @@ class TestLinear2dB:
         x = np.array([1, 100])
         y = linear2dB(x)
         assert y.dtype == np.float64
+
+    def test_unsupported_type_raises_type_error(self) -> None:
+        with pytest.raises(TypeError, match="不支持的类型"):
+            linear2dB(cast(Any, "x"), ref=1.0)

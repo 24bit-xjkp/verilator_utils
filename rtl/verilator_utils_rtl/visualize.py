@@ -54,7 +54,7 @@ def create_subplots(
     rows: int,
     cols: int,
     single_figsize: tuple[int | float, int | float],
-    squeeze: bool,
+    squeeze: bool = ...,
     layout: str | LayoutEngine | None = ...,
     **kwargs: Any,
 ) -> tuple[Figure, ndarray]: ...
@@ -103,7 +103,7 @@ def subplots_env(
     rows: int,
     cols: int,
     single_figsize: tuple[int | float, int | float],
-    squeeze: bool,
+    squeeze: bool = ...,
     layout: str | LayoutEngine | None = ...,
     **kwargs: Any,
 ) -> Generator[tuple[Figure, ndarray], Any, None]: ...
@@ -130,8 +130,6 @@ def subplots_env(
     fig, axes = create_subplots(rows, cols, single_figsize, squeeze, layout, **kwargs)
     try:
         yield fig, axes
-    except:
-        raise
     finally:
         plt.close(fig)
 
@@ -143,8 +141,8 @@ def create_figures(
     figsize: tuple[int | float, int | float],
     squeeze: bool,
     layout: str | LayoutEngine | None = ...,
-    figure_kwargs: dict[str, Any] = ...,
-    subfigures_kwargs: dict[str, Any] = ...,
+    figure_kwargs: dict[str, Any] | None = ...,
+    subfigures_kwargs: dict[str, Any] | None = ...,
 ) -> tuple[Figure, ndarray]: ...
 
 
@@ -155,8 +153,8 @@ def create_figures(
     figsize: tuple[int | float, int | float],
     squeeze: Literal[True] = ...,
     layout: str | LayoutEngine | None = ...,
-    figure_kwargs: dict[str, Any] = ...,
-    subfigures_kwargs: dict[str, Any] = ...,
+    figure_kwargs: dict[str, Any] | None = ...,
+    subfigures_kwargs: dict[str, Any] | None = ...,
 ) -> tuple[Figure, SubFigure]: ...
 
 
@@ -166,8 +164,8 @@ def create_figures(
     figsize: tuple[int | float, int | float],
     squeeze: bool = True,
     layout: str | LayoutEngine | None = "constrained",
-    figure_kwargs: dict[str, Any] = {},
-    subfigures_kwargs: dict[str, Any] = {},
+    figure_kwargs: dict[str, Any] | None = None,
+    subfigures_kwargs: dict[str, Any] | None = None,
 ) -> tuple[Figure, SubFigure | ndarray]:
     """创建子图
 
@@ -177,14 +175,14 @@ def create_figures(
         figsize (tuple[int | float, int | float]): 整个图的尺寸
         squeeze (bool, optional): 是否展平子图数组的维度
         layout (str | LayoutEngine | None, optional): 布局引擎，默认为constrained引擎
-        figure_kwargs (dict[str, Any], optional): 传递给plt.figure函数的额外参数
-        subfigures_kwargs (dict[str, Any], optional): 传递给fig.subfigures函数的额外参数
+        figure_kwargs (dict[str, Any] | None, optional): 传递给plt.figure函数的额外参数
+        subfigures_kwargs (dict[str, Any] | None, optional): 传递给fig.subfigures函数的额外参数
 
     Returns:
         tuple[Figure, SubFigure | ndarray]: 子图对象
     """
-    fig = plt.figure(figsize=figsize, layout=layout, **figure_kwargs)
-    subfigures = fig.subfigures(rows, cols, squeeze, **subfigures_kwargs)  # type: ignore[call-overload]
+    fig = plt.figure(figsize=figsize, layout=layout, **(figure_kwargs or {}))
+    subfigures = fig.subfigures(rows, cols, squeeze, **(subfigures_kwargs or {}))  # type: ignore[call-overload]
     return fig, subfigures
 
 
@@ -196,8 +194,8 @@ def figure_env(
     figsize: tuple[int | float, int | float],
     squeeze: bool,
     layout: str | LayoutEngine | None = ...,
-    figure_kwargs: dict[str, Any] = {},
-    subfigures_kwargs: dict[str, Any] = {},
+    figure_kwargs: dict[str, Any] | None = ...,
+    subfigures_kwargs: dict[str, Any] | None = ...,
 ) -> Generator[tuple[Figure, ndarray], Any, None]: ...
 
 
@@ -209,8 +207,8 @@ def figure_env(
     figsize: tuple[int | float, int | float],
     squeeze: Literal[True] = ...,
     layout: str | LayoutEngine | None = ...,
-    figure_kwargs: dict[str, Any] = {},
-    subfigures_kwargs: dict[str, Any] = {},
+    figure_kwargs: dict[str, Any] | None = ...,
+    subfigures_kwargs: dict[str, Any] | None = ...,
 ) -> Generator[tuple[Figure, SubFigure], Any, None]: ...
 
 
@@ -221,8 +219,8 @@ def figure_env(
     figsize: tuple[int | float, int | float],
     squeeze: bool = True,
     layout: str | LayoutEngine | None = "constrained",
-    figure_kwargs: dict[str, Any] = {},
-    subfigures_kwargs: dict[str, Any] = {},
+    figure_kwargs: dict[str, Any] | None = None,
+    subfigures_kwargs: dict[str, Any] | None = None,
 ) -> Generator[tuple[Figure, SubFigure | ndarray], Any, None]:
     """创建子图环境，退出时关闭子图
 
@@ -232,14 +230,12 @@ def figure_env(
         figsize (tuple[int | float, int | float]): 整个图的尺寸
         squeeze (bool, optional): 是否展平子图数组的维度
         layout (str | LayoutEngine | None, optional): 布局引擎，默认为constrained引擎
-        figure_kwargs (dict[str, Any], optional): 传递给plt.figure函数的额外参数
-        subfigures_kwargs (dict[str, Any], optional): 传递给fig.subfigures函数的额外参数
+        figure_kwargs (dict[str, Any] | None, optional): 传递给plt.figure函数的额外参数
+        subfigures_kwargs (dict[str, Any] | None, optional): 传递给fig.subfigures函数的额外参数
     """
     fig, subfigures = create_figures(rows, cols, figsize, squeeze, layout, figure_kwargs, subfigures_kwargs)
     try:
         yield fig, subfigures
-    except:
-        raise
     finally:
         plt.close(fig)
 
@@ -292,6 +288,7 @@ def visualize_waveform(
     """
     assert t.ndim == 1 and x.ndim == 1, "波形图只接受一维数组"
     n = len(t)
+    assert n > 0, "时间数组不能为空"
     assert n == len(x), f"时间数组长度{n}和信号数组长度{len(x)}不相等"
     if unit is None:
         # 时间应当是单调递增的
@@ -330,17 +327,18 @@ def visualize_spectrogram(
         unit (freq_unit | None, optional): 图的频率单位，为None根据fs的范围推导
         discrete (bool | None, optional): 是否按离散信号绘图，为None根据f的长度推导
     """
-    assert f.ndim == 1 and x.ndim == 1, "波形图只接受一维数组"
+    assert f.ndim == 1 and x.ndim == 1, "频谱图只接受一维数组"
     n = len(f)
+    assert n > 0, "频率数组不能为空"
     assert n == len(x), f"频率数组长度{n}和频谱数组长度{len(x)}不相等"
+    # 频率降序的双边谱需要先搬移到升序，显式指定单位时同样要搬移
+    if float(f[-1]) < 0.0:
+        f = scipy.fft.fftshift(f)
+        x = scipy.fft.fftshift(x)
     if unit is None:
-        if float(f[-1]) < 0.0:
-            # 进行fftshift
-            f = scipy.fft.fftshift(f)
-            x = scipy.fft.fftshift(x)
-        nyquist_freq = float(f[-1])
+        max_freq = float(f[-1])
         for unit_ in freq_unit:
-            if nyquist_freq > unit_:
+            if max_freq > unit_:
                 unit = unit_
                 break
         else:
@@ -478,9 +476,9 @@ class figure_processor:
             output_path (Path): 输出路径
         """
         if is_in_notebook():
-            plt.show(fig)
+            plt.show()
         else:
-            plt.savefig(output_path)
+            fig.savefig(output_path)
             if output_path.suffix == ".svg" and self.__pool is not None and self.__svgo is not None:
                 # 使得svgo和matplotlib并发执行
                 self.__pool.submit(subprocess.run, [self.__svgo, output_path], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
