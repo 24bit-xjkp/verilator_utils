@@ -88,6 +88,34 @@ namespace
         throwing_captured = ::std::make_shared<::verilator_utils::coroutine_stacktrace>(pair);
         nothrow_captured = ::std::make_shared<::verilator_utils::coroutine_stacktrace>(::std::nothrow, pair);
     }
+
+    /// 舍入警告测试子协程：分别通过wait_time与round_to_time_precision触发舍入警告
+    ::verilator_utils::task<void> rounding_warning_child(int& wait_line, int& round_line)
+    {
+        const auto wait_site{::std::source_location::current()};
+        co_await ::verilator_utils::wait_time(1'500_fs);
+        wait_line = static_cast<int>(wait_site.line()) + 1;
+        const auto round_site{::std::source_location::current()};
+        static_cast<void>(co_await ::verilator_utils::detail::round_to_time_precision(2'500_fs));
+        round_line = static_cast<int>(round_site.line()) + 1;
+    }
+
+    /// 舍入警告测试根协程：等待子协程，使警告的协程栈回溯包含父链
+    ::verilator_utils::task<void> rounding_warning_root(int& wait_line, int& round_line, int& root_line)
+    {
+        const auto root_site{::std::source_location::current()};
+        co_await rounding_warning_child(wait_line, round_line);
+        root_line = static_cast<int>(root_site.line()) + 1;
+    }
+
+    /// 提取警告消息中的协程栈回溯段落
+    [[nodiscard]] ::std::string_view coroutine_stacktrace_section(const ::std::string& message)
+    {
+        const auto begin{message.find("Coroutine stack trace"sv)};
+        if(begin == ::std::string::npos) { return {}; }
+        const auto end{message.find("\nStack trace"sv, begin)};
+        return ::std::string_view{message}.substr(begin, end == ::std::string::npos ? ::std::string::npos : end - begin);
+    }
 }  // namespace
 
 TEST_SUITE("verilator_utils/task")
@@ -1221,5 +1249,73 @@ TEST_SUITE("verilator_utils/task")
         scheduler.loop_until_finish();
 
         CHECK_EQ(resumed_times, (::std::vector<::std::uint64_t>{2u, 4u, 6u, 7u, 9u}));
+    }
+
+    TEST_CASE("wait_time rounding warning carries the coroutine call chain")
+    {
+        const auto backup{::verilator_utils::assertion_config()};
+        // 关闭彩色输出，使协程栈帧内容可以按纯文本匹配
+        ::verilator_utils::set_assertion_config({.force_colors = false, .no_colors = true, .stacktrace = true});
+        ::clear_captured_doctest_messages();
+
+        // 时间精度为ps，等待1.5ps与2.5ps都会触发舍入警告
+        scheduler_fixture fixture{-9, -12};
+        auto scheduler{fixture.make_scheduler()};
+        int wait_line{};
+        int round_line{};
+        int root_line{};
+        scheduler.add_task(rounding_warning_root(wait_line, round_line, root_line));
+        scheduler.loop_until_finish();
+
+        // wait_time路径：协程挂起点位置由可等待体包装器记录
+        const auto* wait_message{::find_captured_doctest_message("等待时长1500fs"sv)};
+        REQUIRE_NE(wait_message, nullptr);
+        CHECK(wait_message->text.contains("Stack trace (most recent call first):"sv));
+        const auto wait_section{::coroutine_stacktrace_section(wait_message->text)};
+        REQUIRE_FALSE(wait_section.empty());
+        CHECK(wait_section.contains("rounding_warning_child"sv));
+        CHECK(wait_section.contains("(sub)"sv));
+        CHECK(wait_section.contains("(root)"sv));
+        CHECK(wait_section.contains(::std::format(":{}:"sv, wait_line)));
+        CHECK(wait_section.contains(::std::format(":{}:"sv, root_line)));
+        // 帧0为等待中的子协程，帧1为等待子协程的根协程
+        CHECK_LT(wait_section.find("rounding_warning_child"sv), wait_section.find("rounding_warning_root"sv));
+
+        // round_to_time_precision路径：协程挂起点位置由可等待体自身的location提供
+        const auto* round_message{::find_captured_doctest_message("等待时长2500fs"sv)};
+        REQUIRE_NE(round_message, nullptr);
+        const auto round_section{::coroutine_stacktrace_section(round_message->text)};
+        REQUIRE_FALSE(round_section.empty());
+        CHECK(round_section.contains("rounding_warning_child"sv));
+        CHECK(round_section.contains(::std::format(":{}:"sv, round_line)));
+        CHECK(round_section.contains(::std::format(":{}:"sv, root_line)));
+
+        ::verilator_utils::set_assertion_config(backup);
+    }
+
+    TEST_CASE("stack trace configuration silences warning stack traces")
+    {
+        const auto backup{::verilator_utils::assertion_config()};
+        ::verilator_utils::set_assertion_config({.force_colors = false, .no_colors = true, .stacktrace = false});
+        ::clear_captured_doctest_messages();
+
+        scheduler_fixture fixture{-9, -12};
+        auto scheduler{fixture.make_scheduler()};
+        int wait_line{};
+        int round_line{};
+        int root_line{};
+        scheduler.add_task(rounding_warning_root(wait_line, round_line, root_line));
+        scheduler.loop_until_finish();
+
+        for(const auto fragment: {"等待时长1500fs"sv, "等待时长2500fs"sv})
+        {
+            const auto* message{::find_captured_doctest_message(fragment)};
+            REQUIRE_NE(message, nullptr);
+            CHECK(message->text.contains(fragment));
+            CHECK_FALSE(message->text.contains("Stack trace"sv));
+            CHECK_FALSE(message->text.contains("Coroutine stack trace"sv));
+        }
+
+        ::verilator_utils::set_assertion_config(backup);
     }
 }

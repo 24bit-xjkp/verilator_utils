@@ -163,6 +163,51 @@ export {
         ~frame_destruction_counter() noexcept { ++*count; }
     };
 
+    /**
+     * @brief 捕获到的doctest消息
+     *
+     * 用于校验warn等doctest集成点实际报告给测试框架的文本，而不依赖标准输出
+     */
+    struct captured_doctest_message_t
+    {
+        /// 消息文本
+        ::std::string text;
+        /// 消息的断言类型，warn报告的消息为doctest::assertType::is_warn
+        ::doctest::assertType::Enum severity;
+    };
+
+    /**
+     * @brief 获取已捕获的doctest消息
+     *
+     * @return 按报告顺序排列的消息
+     */
+    [[nodiscard]] ::std::vector<captured_doctest_message_t>& captured_doctest_messages() noexcept
+    {
+        static ::std::vector<captured_doctest_message_t> messages{};
+        return messages;
+    }
+
+    /**
+     * @brief 清空已捕获的doctest消息
+     *
+     */
+    void clear_captured_doctest_messages() noexcept { captured_doctest_messages().clear(); }
+
+    /**
+     * @brief 查找包含指定片段的第一条已捕获doctest消息
+     *
+     * @param fragment 要查找的消息片段
+     * @return 匹配的消息，未找到时为空指针
+     */
+    [[nodiscard]] const captured_doctest_message_t* find_captured_doctest_message(::std::string_view fragment)
+    {
+        const auto& messages{captured_doctest_messages()};
+        const auto iter{::std::ranges::find_if(messages, [fragment](const captured_doctest_message_t& message) {
+            return ::std::string_view{message.text}.contains(fragment);
+        })};
+        return iter == messages.end() ? nullptr : ::std::addressof(*iter);
+    }
+
     /// 调度器测试夹具：提供已配置时间单位与精度的仿真上下文
     struct scheduler_fixture
     {
@@ -182,3 +227,45 @@ export {
         [[nodiscard]] ::verilator_utils::eval_scheduler make_scheduler() { return ::verilator_utils::eval_scheduler{dut}; }
     };
 }
+
+namespace
+{
+    /**
+     * @brief 把doctest报告的消息记录到捕获列表的listener
+     *
+     * 注册为listener而不是reporter，因此不受命令行的--reporters选项影响，每条报告的消息都会被捕获
+     */
+    struct doctest_message_listener final : ::doctest::IReporter
+    {
+        explicit doctest_message_listener(const ::doctest::ContextOptions& /* unused */) noexcept {}
+
+        void report_query(const ::doctest::QueryData& /* unused */) override {}
+
+        void test_run_start() override {}
+
+        void test_run_end(const ::doctest::TestRunStats& /* unused */) override {}
+
+        void test_case_start(const ::doctest::TestCaseData& /* unused */) override {}
+
+        void test_case_reenter(const ::doctest::TestCaseData& /* unused */) override {}
+
+        void test_case_end(const ::doctest::CurrentTestCaseStats& /* unused */) override {}
+
+        void test_case_exception(const ::doctest::TestCaseException& /* unused */) override {}
+
+        void subcase_start(const ::doctest::SubcaseSignature& /* unused */) override {}
+
+        void subcase_end() override {}
+
+        void log_assert(const ::doctest::AssertData& /* unused */) override {}
+
+        void test_case_skipped(const ::doctest::TestCaseData& /* unused */) override {}
+
+        void log_message(const ::doctest::MessageData& data) override
+        { ::captured_doctest_messages().push_back({.text = data.m_string.c_str(), .severity = data.m_severity}); }
+    };
+
+    /// 注册listener的副作用变量，测试二进制启动时完成注册
+    [[maybe_unused]] const int doctest_message_listener_registration{
+        ::doctest::registerReporter<doctest_message_listener>("verilator_utils_message_capture", 0, false)};
+}  // namespace

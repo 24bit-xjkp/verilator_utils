@@ -199,4 +199,54 @@ TEST_SUITE("verilator_utils/assert")
         CHECK_NOTHROW(::verilator_utils::warn{}(false, "纯文本警告"sv));
         CHECK_NOTHROW(::verilator_utils::warn{}(false, "测试警告{}"sv, 42));
     }
+
+    TEST_CASE("warn appends a function stack trace starting at the caller")
+    {
+        const auto backup{::verilator_utils::assertion_config()};
+        // 关闭彩色输出，使栈帧内容可以按纯文本匹配
+        ::verilator_utils::set_assertion_config({.force_colors = false, .no_colors = true, .stacktrace = true});
+        ::clear_captured_doctest_messages();
+
+        ::verilator_utils::warn{}(false, "纯文本栈回溯警告"sv);
+        ::verilator_utils::warn{}(false, "格式化栈回溯警告{}"sv, 42);
+
+        // 纯文本重载的报告文本附带函数栈回溯，且栈帧从调用warn的用户代码开始
+        const auto* plain{::find_captured_doctest_message("纯文本栈回溯警告"sv)};
+        REQUIRE_NE(plain, nullptr);
+        CHECK(plain->text.contains("Stack trace (most recent call first):"sv));
+        CHECK(plain->text.contains("test/assert.cpp"sv));
+
+        // 格式化重载把格式化后的消息交给纯文本重载，因此同样附带函数栈回溯
+        const auto* formatted{::find_captured_doctest_message("格式化栈回溯警告42"sv)};
+        REQUIRE_NE(formatted, nullptr);
+        CHECK(formatted->text.contains("Stack trace (most recent call first):"sv));
+        CHECK(formatted->text.contains("test/assert.cpp"sv));
+
+        // 断言机制自身的栈帧已从回溯中过滤
+        for(const auto* message: {plain, formatted})
+        {
+            CHECK_FALSE(message->text.contains("verilator_utils::detail::warn"sv));
+            CHECK_FALSE(message->text.contains("verilator_utils::detail::generate_assertion_trace"sv));
+            CHECK_FALSE(message->text.contains("cpptrace::"sv));
+        }
+
+        ::verilator_utils::set_assertion_config(backup);
+    }
+
+    TEST_CASE("warn omits the stack trace when stack tracing is disabled")
+    {
+        const auto backup{::verilator_utils::assertion_config()};
+        ::verilator_utils::set_assertion_config({.force_colors = false, .no_colors = true, .stacktrace = false});
+        ::clear_captured_doctest_messages();
+
+        ::verilator_utils::warn{}(false, "禁用栈回溯的警告{}"sv, 7);
+
+        const auto* message{::find_captured_doctest_message("禁用栈回溯的警告7"sv)};
+        REQUIRE_NE(message, nullptr);
+        CHECK(message->text.contains("禁用栈回溯的警告7"sv));
+        CHECK_FALSE(message->text.contains("Stack trace"sv));
+        CHECK_FALSE(message->text.contains("Coroutine stack trace"sv));
+
+        ::verilator_utils::set_assertion_config(backup);
+    }
 }
