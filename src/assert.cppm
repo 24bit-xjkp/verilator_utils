@@ -38,7 +38,7 @@ namespace verilator_utils::detail
         static bool force_colors;
         /// 强制不使用彩色输出
         static bool no_colors;
-        /// 在断言失败时进行栈回溯
+        /// 在断言失败与警告时进行栈回溯
         static bool stacktrace;
     };
 
@@ -102,6 +102,7 @@ namespace verilator_utils::detail
                     "verilator_utils::detail::assert_fail"sv,
                     "verilator_utils::detail::generate_assertion_trace"sv,
                     "verilator_utils::detail::check"sv,
+                    "verilator_utils::detail::warn"sv,
                 };
                 const auto erase_begin{::std::ranges::find_if(trace.frames, [](const ::cpptrace::stacktrace_frame& frame) static {
                     return ::std::ranges::none_of(internal_names,
@@ -183,7 +184,7 @@ export namespace verilator_utils
         bool force_colors{};
         /// 强制不使用彩色输出
         bool no_colors{};
-        /// 在断言失败时进行栈回溯
+        /// 在断言失败与警告时进行栈回溯
         bool stacktrace{true};
     };
 
@@ -478,7 +479,7 @@ namespace verilator_utils
         /**
          * @brief verilator_utils框架的警告器
          *
-         * 条件不成立时通过doctest框架报告警告，不抛出异常。
+         * 条件不成立时通过doctest框架报告警告与函数栈回溯，不抛出异常。
          * 在常量求值语境中不会报告警告，也不会使常量求值失败。
          */
         struct warn
@@ -496,20 +497,37 @@ namespace verilator_utils
             /**
              * @brief 警告检查函数
              *
-             * 条件不成立时向doctest框架报告警告，然后继续执行
+             * 条件不成立时向doctest框架报告警告与函数栈回溯，然后继续执行
+             * @note 函数栈回溯由assertion_config_t::stacktrace控制开关
              * @param condition 警告条件
              * @param message 警告消息
              */
             constexpr void operator() (bool condition, ::std::string_view message = "警告"sv) const noexcept
             {
                 if(condition) [[likely]] { return; }
-                if !consteval { ADD_MESSAGE_AT(location_.file_name(), location_.line(), message); }
+                if !consteval
+                {
+                    ADD_MESSAGE_AT(location_.file_name(), location_.line(), [message] noexcept {
+                        try
+                        {
+                            const auto trace{::verilator_utils::detail::generate_assertion_trace()};
+                            // 未生成栈回溯时不输出空的回溯标题
+                            if(trace.empty()) { return ::std::string{message}; }
+                            const auto use_color{::verilator_utils::detail::should_colorize_assertion_message()};
+                            return ::std::format("{}\n{}"sv, message, trace.to_string(use_color));
+                        }
+                        catch(...)
+                        {
+                            ::std::unreachable();
+                        }
+                    }());
+                }
             }
 
             /**
              * @brief 警告检查函数，携带格式化消息
              *
-             * 条件不成立时向doctest框架报告携带格式化消息的警告，然后继续执行
+             * 条件不成立时向doctest框架报告携带格式化消息与函数栈回溯的警告，然后继续执行
              * @tparam args_t 格式化参数类型
              * @param condition 警告条件
              * @param fmt 格式化字符串
@@ -519,10 +537,7 @@ namespace verilator_utils
             constexpr void operator() (bool condition, ::std::format_string<args_t...> fmt, args_t&&... args) const noexcept
             {
                 if(condition) [[likely]] { return; }
-                if !consteval
-                {
-                    ADD_MESSAGE_AT(location_.file_name(), location_.line(), ::std::format(fmt, ::std::forward<args_t>(args)...));
-                }
+                if !consteval { (*this)(condition, ::std::format(fmt, ::std::forward<args_t>(args)...)); }
             }
 
         private:

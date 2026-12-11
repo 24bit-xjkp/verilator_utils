@@ -1985,9 +1985,11 @@ namespace verilator_utils
          * @note 不支持delta延迟，等待时间不能为0
          * @note 等待时间不是时间精度的整数倍时按roundToEven向时间精度舍入，并通过warn报告
          * @param time_to_wait 等待时间，单位为飞秒，不能为0
+         * @param pair 协程状态对，用于协程栈回溯
          * @return 舍入后的等待时间
          */
-        [[nodiscard]] ::std::uint64_t round_to_time_precision(::verilator_utils::femtosecond_t time_to_wait) const
+        [[nodiscard]] ::std::uint64_t round_to_time_precision(::verilator_utils::femtosecond_t time_to_wait,
+                                                              ::verilator_utils::detail::coroutine_pair pair) const
         {
             ::verilator_utils::check{}(time_to_wait != 0_fs, "不支持delta延迟，等待时间不能为0"sv);
             const auto precision_fs{time_precision_fs_};
@@ -2002,11 +2004,20 @@ namespace verilator_utils
                 {
                     ++time_to_wait_in_time_precision;
                 }
+                // 关闭栈回溯时既不构造协程栈回溯，也不把它附加到警告消息中
+                ::std::string coroutine_trace{};
+                if(::verilator_utils::detail::assertion_config_t::stacktrace)
+                {
+                    coroutine_trace = ::std::format("\n{:{}}"sv,
+                                                    ::verilator_utils::coroutine_stacktrace{pair},
+                                                    ::verilator_utils::detail::should_colorize_assertion_message());
+                }
                 ::verilator_utils::warn{}(false,
-                                          "等待时长{}fs不是时间精度{}fs的整数倍，已按roundToEven舍入为{}个时间精度"sv,
+                                          "等待时长{}fs不是时间精度{}fs的整数倍，已按roundToEven舍入为{}个时间精度{}"sv,
                                           time_to_wait.rep,
                                           precision_fs,
-                                          time_to_wait_in_time_precision);
+                                          time_to_wait_in_time_precision,
+                                          coroutine_trace);
             }
             ::verilator_utils::check{}(time_to_wait_in_time_precision != 0, "等待时长过小，舍入为0"sv);
             return time_to_wait_in_time_precision;
@@ -2037,7 +2048,7 @@ namespace verilator_utils
          * @param pair 协程状态对
          */
         void register_wait(::verilator_utils::femtosecond_t time_to_wait, ::verilator_utils::detail::coroutine_pair pair)
-        { register_wait(round_to_time_precision(time_to_wait), pair); }
+        { register_wait(round_to_time_precision(time_to_wait, pair), pair); }
 
         /**
          * @brief 向就绪队列中注册协程

@@ -218,9 +218,10 @@ namespace verilator_utils::detail
 
         [[nodiscard]] ::verilator_utils::coroutine_stacktrace await_resume() const
         {
-            ::verilator_utils::coroutine_stacktrace stacktrace{pair};
             // 由于未被挂起，因此当前协程的location是空的，向其中注册当前的location
-            if(!stacktrace.frames.empty()) { stacktrace.frames.front().location = location; }
+            pair.promise->suspend_location = location;
+            ::verilator_utils::coroutine_stacktrace stacktrace{pair};
+            pair.promise->suspend_location = {};
             return stacktrace;
         }
     };
@@ -256,16 +257,30 @@ namespace verilator_utils::detail
     {
         /// 等待时间，单位为飞秒
         ::verilator_utils::femtosecond_t time_to_wait;
+        ::std::source_location location{};
         ::verilator_utils::eval_scheduler* scheduler{};
+        ::verilator_utils::detail::coroutine_pair pair{};
 
-        explicit round_to_time_precision_awaiter(::verilator_utils::femtosecond_t time_to_wait) noexcept :
-            ::verilator_utils::detail::no_suspend_awaiter{}, time_to_wait{time_to_wait}
+        explicit round_to_time_precision_awaiter(::verilator_utils::femtosecond_t time_to_wait,
+                                                 ::std::source_location location) noexcept :
+            ::verilator_utils::detail::no_suspend_awaiter{}, time_to_wait{time_to_wait}, location{location}
         {
         }
 
-        void set_promise_impl(::verilator_utils::detail::promise_base& promise) { scheduler = promise.check_scheduler(); }
+        void set_promise_impl(::verilator_utils::is_coroutine_promise auto& promise)
+        {
+            scheduler = promise.check_scheduler();
+            pair = promise;
+        }
 
-        [[nodiscard]] ::std::uint64_t await_resume() const { return scheduler->round_to_time_precision(time_to_wait); }
+        [[nodiscard]] ::std::uint64_t await_resume() const
+        {
+            // 由于未挂起，因此当前协程的location是空的，向其中注册当前location
+            pair.promise->suspend_location = location;
+            const auto result{scheduler->round_to_time_precision(time_to_wait, pair)};
+            pair.promise->suspend_location = {};
+            return result;
+        }
     };
 }  // namespace verilator_utils::detail
 
@@ -345,6 +360,7 @@ export namespace verilator_utils
     /**
      * @brief 在任务中进行协程栈回溯
      *
+     * @param location 源代码位置
      * @return 可等待体
      */
     [[nodiscard]] ::verilator_utils::detail::stacktrace_awaiter
@@ -621,12 +637,14 @@ namespace verilator_utils::detail
      *
      * @note 不支持delta延迟，等待时间不能为0
      * @note 等待时间不是时间精度的整数倍时按roundToEven向时间精度舍入，并通过warn报告
+     * @param location 源代码位置
      * @param time_to_wait 等待时间，单位为飞秒，不能为0
      * @return 可等待体
      */
     export [[nodiscard]] ::verilator_utils::detail::round_to_time_precision_awaiter
-        round_to_time_precision(::verilator_utils::femtosecond_t time_to_wait)
-    { return ::verilator_utils::detail::round_to_time_precision_awaiter{time_to_wait}; }
+        round_to_time_precision(::verilator_utils::femtosecond_t time_to_wait,
+                                ::std::source_location location = ::std::source_location::current())
+    { return ::verilator_utils::detail::round_to_time_precision_awaiter{time_to_wait, location}; }
 }  // namespace verilator_utils::detail
 
 export namespace verilator_utils
