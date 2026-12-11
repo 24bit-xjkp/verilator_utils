@@ -671,12 +671,12 @@ TEST_SUITE("verilator_utils/task")
         ::verilator_utils::task<void>::handle_t async_child_handle{};
         int expected_line{};
 
-        auto root{[&](this auto) -> ::verilator_utils::task<void> {
+        const auto root{[&] -> ::verilator_utils::task<void> {
             // 异步任务必须在协程上下文中创建：父协程为当前协程
             auto child{co_await ::verilator_utils::to_async(stacktrace_async_child(captured, async_child_handle, expected_line))};
             co_await child;
-        }()};
-        scheduler.add_task(::std::move(root));
+        }};
+        scheduler.add_task(root());
         scheduler.loop_until_finish();
 
         REQUIRE(captured);
@@ -702,12 +702,12 @@ TEST_SUITE("verilator_utils/task")
 
         // 异步任务在协程上下文中创建且不被等待：父协程在子协程完成前保持存活，
         // 因此子协程保持异步协程的身份并可通过父协程回溯
-        auto root{[&](this auto) -> ::verilator_utils::task<void> {
+        const auto root{[&] -> ::verilator_utils::task<void> {
             [[maybe_unused]] const auto child{
                 co_await ::verilator_utils::to_async(stacktrace_orphan_async(captured, expected_line))};
             co_await ::verilator_utils::wait_time(2_ps);
-        }()};
-        scheduler.add_task(::std::move(root));
+        }};
+        scheduler.add_task(root());
         scheduler.loop_until_finish();
 
         REQUIRE(captured);
@@ -816,14 +816,14 @@ TEST_SUITE("verilator_utils/task")
         const ::verilator_utils::bit_slice slice{clk.value};
         clock_selector.add_clock(slice, ::verilator_utils::edge_enum::rising);
 
-        auto selector_task{[&](this auto) -> ::verilator_utils::task<void> {
+        const auto selector_task{[&] -> ::verilator_utils::task<void> {
             for(auto i{0zu}; i != 3; ++i)
             {
                 auto triggered{co_await clock_selector};
                 results.emplace_back(triggered | ::std::ranges::to<::std::vector<bool>>());
             }
-        }()};
-        scheduler.add_task(::std::move(selector_task));
+        }};
+        scheduler.add_task(selector_task());
 
         scheduler.loop_once();
         CHECK_EQ(results.size(), 0u);
@@ -876,14 +876,14 @@ TEST_SUITE("verilator_utils/task")
         clock_selector.add_clock(slice_a, ::verilator_utils::edge_enum::rising);
         clock_selector.add_clock(slice_b, ::verilator_utils::edge_enum::falling);
 
-        auto selector_task{[&](this auto) -> ::verilator_utils::task<void> {
+        const auto selector_task{[&] -> ::verilator_utils::task<void> {
             for(auto i{0zu}; i != 2; ++i)
             {
                 auto triggered{co_await clock_selector};
                 results.emplace_back(triggered | ::std::ranges::to<::std::vector<bool>>());
             }
-        }()};
-        scheduler.add_task(::std::move(selector_task));
+        }};
+        scheduler.add_task(selector_task());
 
         scheduler.loop_once();
         CHECK_EQ(results.size(), 0u);
@@ -924,11 +924,11 @@ TEST_SUITE("verilator_utils/task")
         clock_selector.add_clock(slice_a, ::verilator_utils::edge_enum::rising);
         clock_selector.add_clock(slice_b, ::verilator_utils::edge_enum::rising);
 
-        auto selector_task{[&](this auto) -> ::verilator_utils::task<void> {
+        const auto selector_task{[&] -> ::verilator_utils::task<void> {
             auto triggered{co_await clock_selector};
             results = triggered | ::std::ranges::to<::std::vector<bool>>();
-        }()};
-        scheduler.add_task(::std::move(selector_task));
+        }};
+        scheduler.add_task(selector_task());
 
         scheduler.loop_once();
         CHECK(results.empty());
@@ -955,11 +955,11 @@ TEST_SUITE("verilator_utils/task")
         // 检测器创建后、任务运行前时钟已跳变，等待时无需挂起
         clk.value = 1u;
 
-        auto selector_task{[&](this auto) -> ::verilator_utils::task<void> {
+        const auto selector_task{[&] -> ::verilator_utils::task<void> {
             auto triggered{co_await clock_selector};
             results = triggered | ::std::ranges::to<::std::vector<bool>>();
-        }()};
-        scheduler.add_task(::std::move(selector_task));
+        }};
+        scheduler.add_task(selector_task());
 
         scheduler.loop_once();
         REQUIRE_EQ(results.size(), 1u);

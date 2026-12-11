@@ -459,7 +459,7 @@ TEST_SUITE("verilator_utils/scheduler")
             co_return;
         }()};
         const auto failing_parent{
-            [&](this auto) -> ::verilator_utils::task<void> {
+            [&] -> ::verilator_utils::task<void> {
                 try
                 {
                     co_await failing_task;
@@ -481,7 +481,7 @@ TEST_SUITE("verilator_utils/scheduler")
 
         // eval_finish_exception不会被记录为未处理异常，因此重新抛出时被忽略
         auto finish_task{[] -> ::verilator_utils::task<void> { co_await eval_finish(); }()};
-        const auto finish_parent{[&](this auto) -> ::verilator_utils::task<void> { co_await finish_task; }};
+        const auto finish_parent{[&] -> ::verilator_utils::task<void> { co_await finish_task; }};
         scheduler.add_task(finish_parent());
         scheduler.loop_until_finish();
 
@@ -570,7 +570,7 @@ TEST_SUITE("verilator_utils/scheduler")
         ::std::vector<::verilator_utils::coroutine_stacktrace::frame> frames{};
 
         const auto root{
-            [&](this auto) -> ::verilator_utils::task<void> {
+            [&] -> ::verilator_utils::task<void> {
                 // 协程柄必须在try块之外获取：co_await不允许出现在异常处理块中
                 const auto self{co_await ::verilator_utils::handle<::verilator_utils::task<void>::promise_type>()};
                 try
@@ -656,7 +656,7 @@ TEST_SUITE("verilator_utils/scheduler")
         ::std::vector<::verilator_utils::coroutine_stacktrace::frame> frames{};
 
         const auto root{
-            [&](this auto) -> ::verilator_utils::task<void> {
+            [&] -> ::verilator_utils::task<void> {
                 root_handle = co_await ::verilator_utils::handle<::verilator_utils::task<void>::promise_type>();
                 try
                 {
@@ -709,7 +709,7 @@ TEST_SUITE("verilator_utils/scheduler")
         ::std::vector<::verilator_utils::coroutine_stacktrace::frame> frames{};
 
         const auto root{
-            [&](this auto) -> ::verilator_utils::task<void> {
+            [&] -> ::verilator_utils::task<void> {
                 root_handle = co_await ::verilator_utils::handle<::verilator_utils::task<void>::promise_type>();
                 try
                 {
@@ -755,7 +755,7 @@ TEST_SUITE("verilator_utils/scheduler")
         ::std::vector<::verilator_utils::coroutine_stacktrace::frame> frames{};
 
         const auto root{
-            [&](this auto) -> ::verilator_utils::task<void> {
+            [&] -> ::verilator_utils::task<void> {
                 root_handle = co_await ::verilator_utils::handle<::verilator_utils::task<void>::promise_type>();
                 throw ::std::runtime_error{"direct failure"};
             },
@@ -1787,8 +1787,7 @@ TEST_SUITE("verilator_utils/scheduler")
                 const frame_destruction_counter counter{&destroyed};
                 [[maybe_unused]] const auto value{co_await mailbox.get()};
             }};
-            auto task{waiter_lambda()};
-            scheduler.add_task(::std::move(task));
+            scheduler.add_task(waiter_lambda());
             scheduler.initial_eval();
             scheduler.finish();
         }
@@ -1860,7 +1859,7 @@ TEST_SUITE("verilator_utils/scheduler")
             ::verilator_utils::event event{};
             ::std::size_t wake_count{};
 
-            const auto waiter{[&](this auto) -> ::verilator_utils::task<void> {
+            const auto waiter{[&] -> ::verilator_utils::task<void> {
                 const frame_destruction_counter counter{&destroyed};
                 for(auto i{0zu}; i != 3; ++i)
                 {
@@ -1895,8 +1894,7 @@ TEST_SUITE("verilator_utils/scheduler")
                 const frame_destruction_counter counter{&destroyed};
                 co_await event;
             }};
-            auto task{waiter_lambda()};
-            scheduler.add_task(::std::move(task));
+            scheduler.add_task(waiter_lambda());
             scheduler.initial_eval();
             scheduler.finish();
         }

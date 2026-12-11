@@ -442,12 +442,12 @@ TEST_SUITE("verilator_utils/sync")
         const int* peeked{};
         int received{};
 
-        auto consumer_task{[&](this auto) -> ::verilator_utils::task<void> {
+        const auto consumer_task{[&] -> ::verilator_utils::task<void> {
             const int& reference{co_await mailbox.peek()};
             peeked = ::std::addressof(reference);
             received = co_await mailbox.get();
-        }()};
-        scheduler.add_task(::std::move(consumer_task));
+        }};
+        scheduler.add_task(consumer_task());
 
         scheduler.loop_once();
         CHECK_FALSE(peeked);
@@ -481,8 +481,8 @@ TEST_SUITE("verilator_utils/sync")
         CHECK(put_succeeded);
 
         // 通过非const阻塞式peek获取队首元素，用于验证元素的身份
-        auto peeker_task{[&](this auto) -> ::verilator_utils::task<void> { peeked = co_await mailbox.peek(); }()};
-        scheduler.add_task(::std::move(peeker_task));
+        const auto peeker_task{[&] -> ::verilator_utils::task<void> { peeked = co_await mailbox.peek(); }};
+        scheduler.add_task(peeker_task());
         scheduler.loop_once();
         CHECK_EQ(peeked, 29);
 
@@ -505,11 +505,11 @@ TEST_SUITE("verilator_utils/sync")
         initial_put = mailbox.try_put(1);
         CHECK(initial_put);
 
-        auto producer_task{[&](this auto) -> ::verilator_utils::task<void> {
+        const auto producer_task{[&] -> ::verilator_utils::task<void> {
             co_await mailbox.put(2);
             producer_completed = true;
-        }()};
-        scheduler.add_task(::std::move(producer_task));
+        }};
+        scheduler.add_task(producer_task());
 
         scheduler.loop_once();
         CHECK_FALSE(producer_completed);
@@ -551,11 +551,11 @@ TEST_SUITE("verilator_utils/sync")
         ::verilator_utils::semaphore semaphore{1};
         bool acquired{};
 
-        auto waiter_task{[&](this auto) -> ::verilator_utils::task<void> {
+        const auto waiter_task{[&] -> ::verilator_utils::task<void> {
             co_await semaphore.get(2);
             acquired = true;
-        }()};
-        scheduler.add_task(::std::move(waiter_task));
+        }};
+        scheduler.add_task(waiter_task());
 
         scheduler.loop_once();
         CHECK_FALSE(acquired);
@@ -573,14 +573,12 @@ TEST_SUITE("verilator_utils/sync")
         ::verilator_utils::semaphore semaphore{};
         ::std::vector<int> acquisition_order;
 
-        const auto make_waiter{[&](this auto, int id) -> ::verilator_utils::task<void> {
+        const auto make_waiter{[&](int id) -> ::verilator_utils::task<void> {
             co_await semaphore.get();
             acquisition_order.push_back(id);
         }};
-        auto first_task{make_waiter(1)};
-        auto second_task{make_waiter(2)};
-        scheduler.add_task(::std::move(first_task));
-        scheduler.add_task(::std::move(second_task));
+        scheduler.add_task(make_waiter(1));
+        scheduler.add_task(make_waiter(2));
 
         scheduler.loop_once();
         CHECK(acquisition_order.empty());
@@ -601,11 +599,11 @@ TEST_SUITE("verilator_utils/sync")
         ::verilator_utils::semaphore semaphore{3};
         bool acquired{};
 
-        auto waiter_task{[&](this auto) -> ::verilator_utils::task<void> {
+        const auto waiter_task{[&] -> ::verilator_utils::task<void> {
             co_await semaphore.get(2);
             acquired = true;
-        }()};
-        scheduler.add_task(::std::move(waiter_task));
+        }};
+        scheduler.add_task(waiter_task());
 
         scheduler.loop_once();
         CHECK(acquired);
@@ -620,14 +618,12 @@ TEST_SUITE("verilator_utils/sync")
         ::verilator_utils::semaphore semaphore{};
         ::std::vector<int> acquisition_order;
 
-        const auto make_waiter{[&](this auto, int id) -> ::verilator_utils::task<void> {
+        const auto make_waiter{[&](int id) -> ::verilator_utils::task<void> {
             co_await semaphore.get();
             acquisition_order.push_back(id);
         }};
-        auto first_task{make_waiter(1)};
-        auto second_task{make_waiter(2)};
-        scheduler.add_task(::std::move(first_task));
-        scheduler.add_task(::std::move(second_task));
+        scheduler.add_task(make_waiter(1));
+        scheduler.add_task(make_waiter(2));
 
         scheduler.loop_once();
         CHECK(acquisition_order.empty());
@@ -656,16 +652,13 @@ TEST_SUITE("verilator_utils/sync")
         ::verilator_utils::semaphore semaphore{};
         ::std::vector<int> acquisition_order;
 
-        const auto make_waiter{[&](this auto, int id, ::std::size_t update) -> ::verilator_utils::task<void> {
+        const auto make_waiter{[&](int id, ::std::size_t update) -> ::verilator_utils::task<void> {
             co_await semaphore.get(update);
             acquisition_order.push_back(id);
         }};
-        auto first_task{make_waiter(1, 1)};
-        auto second_task{make_waiter(2, 2)};
-        auto third_task{make_waiter(3, 3)};
-        scheduler.add_task(::std::move(first_task));
-        scheduler.add_task(::std::move(second_task));
-        scheduler.add_task(::std::move(third_task));
+        scheduler.add_task(make_waiter(1, 1));
+        scheduler.add_task(make_waiter(2, 2));
+        scheduler.add_task(make_waiter(3, 3));
 
         scheduler.loop_once();
         CHECK(acquisition_order.empty());
@@ -692,14 +685,12 @@ TEST_SUITE("verilator_utils/sync")
         ::verilator_utils::semaphore semaphore{};
         ::std::vector<int> acquisition_order;
 
-        const auto make_waiter{[&](this auto, int id, ::std::size_t update) -> ::verilator_utils::task<void> {
+        const auto make_waiter{[&](int id, ::std::size_t update) -> ::verilator_utils::task<void> {
             co_await semaphore.get(update);
             acquisition_order.push_back(id);
         }};
-        auto first_task{make_waiter(1, 3)};
-        auto second_task{make_waiter(2, 1)};
-        scheduler.add_task(::std::move(first_task));
-        scheduler.add_task(::std::move(second_task));
+        scheduler.add_task(make_waiter(1, 3));
+        scheduler.add_task(make_waiter(2, 1));
 
         scheduler.loop_once();
         CHECK(acquisition_order.empty());
@@ -795,14 +786,12 @@ TEST_SUITE("verilator_utils/sync")
         ::verilator_utils::semaphore semaphore{};
         ::std::vector<int> acquisition_order;
 
-        const auto make_waiter{[&](this auto, int id, ::std::size_t update) -> ::verilator_utils::task<void> {
+        const auto make_waiter{[&](int id, ::std::size_t update) -> ::verilator_utils::task<void> {
             co_await semaphore.get(update);
             acquisition_order.push_back(id);
         }};
-        auto first_task{make_waiter(1, 5)};
-        auto second_task{make_waiter(2, 1)};
-        scheduler.add_task(::std::move(first_task));
-        scheduler.add_task(::std::move(second_task));
+        scheduler.add_task(make_waiter(1, 5));
+        scheduler.add_task(make_waiter(2, 1));
 
         scheduler.loop_once();
         CHECK(acquisition_order.empty());
@@ -834,11 +823,11 @@ TEST_SUITE("verilator_utils/sync")
         ::verilator_utils::semaphore semaphore{};
 
         bool acquired{};
-        auto waiter_task{[&](this auto) -> ::verilator_utils::task<void> {
+        const auto waiter_task{[&] -> ::verilator_utils::task<void> {
             co_await semaphore.get();
             acquired = true;
-        }()};
-        scheduler.add_task(::std::move(waiter_task));
+        }};
+        scheduler.add_task(waiter_task());
 
         scheduler.loop_once();
         CHECK_FALSE(acquired);
@@ -853,12 +842,12 @@ TEST_SUITE("verilator_utils/sync")
 
         // 队列清空后，计数充足的get走快速路径，一次调度即完成
         bool fast_acquired{};
-        auto fast_task{[&](this auto) -> ::verilator_utils::task<void> {
+        const auto fast_task{[&] -> ::verilator_utils::task<void> {
             co_await semaphore.get();
             fast_acquired = true;
-        }()};
+        }};
         semaphore.put();
-        scheduler.add_task(::std::move(fast_task));
+        scheduler.add_task(fast_task());
         scheduler.loop_once();
         CHECK(fast_acquired);
         CHECK_FALSE(semaphore.try_get());
@@ -871,11 +860,11 @@ TEST_SUITE("verilator_utils/sync")
         ::verilator_utils::semaphore semaphore{};
         bool acquired{};
 
-        auto waiter_task{[&](this auto) -> ::verilator_utils::task<void> {
+        const auto waiter_task{[&] -> ::verilator_utils::task<void> {
             co_await semaphore.get(5);
             acquired = true;
-        }()};
-        scheduler.add_task(::std::move(waiter_task));
+        }};
+        scheduler.add_task(waiter_task());
 
         scheduler.loop_once();
         CHECK_FALSE(acquired);
@@ -911,7 +900,7 @@ TEST_SUITE("verilator_utils/sync")
         ::std::vector<::std::size_t> acquisition_order;
         acquisition_order.reserve(waiter_count);
 
-        const auto waiter{[&](this auto, ::std::size_t id) -> ::verilator_utils::task<void> {
+        const auto waiter{[&](::std::size_t id) -> ::verilator_utils::task<void> {
             co_await semaphore.get();
             acquisition_order.push_back(id);
         }};
@@ -940,7 +929,7 @@ TEST_SUITE("verilator_utils/sync")
         constexpr static ::std::size_t waiter_count{6000};
         ::std::size_t completed{};
 
-        const auto waiter{[&](this auto, ::std::size_t update) -> ::verilator_utils::task<void> {
+        const auto waiter{[&](::std::size_t update) -> ::verilator_utils::task<void> {
             co_await semaphore.get(update);
             ++completed;
         }};
@@ -976,18 +965,15 @@ TEST_SUITE("verilator_utils/sync")
         REQUIRE(initial_put1);
         REQUIRE(initial_put2);
 
-        const auto make_producer{[&](this auto, int value) -> ::verilator_utils::task<void> {
+        const auto make_producer{[&](int value) -> ::verilator_utils::task<void> {
             co_await mailbox.put(value);
             ++completed_count;
             max_observed_size = ::std::max(max_observed_size, mailbox.num());
             capacity_violation = capacity_violation || mailbox.num() > 2;
         }};
-        auto first_task{make_producer(10)};
-        auto second_task{make_producer(20)};
-        auto third_task{make_producer(30)};
-        scheduler.add_task(::std::move(first_task));
-        scheduler.add_task(::std::move(second_task));
-        scheduler.add_task(::std::move(third_task));
+        scheduler.add_task(make_producer(10));
+        scheduler.add_task(make_producer(20));
+        scheduler.add_task(make_producer(30));
 
         scheduler.loop_once();
         CHECK_EQ(completed_count, 0u);
@@ -1036,12 +1022,9 @@ TEST_SUITE("verilator_utils/sync")
         int first_received{};
         int second_received{};
 
-        const auto make_consumer{
-            [&](this auto, int& received) -> ::verilator_utils::task<void> { received = co_await mailbox.get(); }};
-        auto first_task{make_consumer(first_received)};
-        auto second_task{make_consumer(second_received)};
-        scheduler.add_task(::std::move(first_task));
-        scheduler.add_task(::std::move(second_task));
+        const auto make_consumer{[&](int& received) -> ::verilator_utils::task<void> { received = co_await mailbox.get(); }};
+        scheduler.add_task(make_consumer(first_received));
+        scheduler.add_task(make_consumer(second_received));
 
         scheduler.loop_once();
         CHECK_EQ(first_received, 0);
@@ -1074,10 +1057,10 @@ TEST_SUITE("verilator_utils/sync")
         int received{};
         int peeked{};
 
-        auto getter_task{[&](this auto) -> ::verilator_utils::task<void> { received = co_await mailbox.get(); }()};
-        auto peeker_task{[&](this auto) -> ::verilator_utils::task<void> { peeked = co_await mailbox.peek(); }()};
-        scheduler.add_task(::std::move(getter_task));
-        scheduler.add_task(::std::move(peeker_task));
+        const auto getter_task{[&] -> ::verilator_utils::task<void> { received = co_await mailbox.get(); }};
+        const auto peeker_task{[&] -> ::verilator_utils::task<void> { peeked = co_await mailbox.peek(); }};
+        scheduler.add_task(getter_task());
+        scheduler.add_task(peeker_task());
 
         scheduler.loop_once();
         CHECK_EQ(received, 0);
@@ -1119,7 +1102,7 @@ TEST_SUITE("verilator_utils/sync")
         ::std::size_t max_observed_size{};
         bool capacity_violation{};
 
-        const auto producer{[&](this auto, int id) -> ::verilator_utils::task<void> {
+        const auto producer{[&](int id) -> ::verilator_utils::task<void> {
             for(auto i{0zu}; i != items_per_task; ++i)
             {
                 co_await mailbox.put((id * 100 + static_cast<int>(i)));
@@ -1127,7 +1110,7 @@ TEST_SUITE("verilator_utils/sync")
                 capacity_violation = capacity_violation || mailbox.num() > 3;
             }
         }};
-        const auto consumer{[&](this auto) -> ::verilator_utils::task<void> {
+        const auto consumer{[&] -> ::verilator_utils::task<void> {
             for(auto i{0zu}; i != items_per_task; ++i) { received.push_back(co_await mailbox.get()); }
         }};
 
@@ -1157,16 +1140,13 @@ TEST_SUITE("verilator_utils/sync")
         ::verilator_utils::event event{};
         ::std::vector<int> wake_order;
 
-        const auto make_waiter{[&](this auto, int id) -> ::verilator_utils::task<void> {
+        const auto make_waiter{[&](int id) -> ::verilator_utils::task<void> {
             co_await event;
             wake_order.push_back(id);
         }};
-        auto first_task{make_waiter(1)};
-        auto second_task{make_waiter(2)};
-        auto third_task{make_waiter(3)};
-        scheduler.add_task(::std::move(first_task));
-        scheduler.add_task(::std::move(second_task));
-        scheduler.add_task(::std::move(third_task));
+        scheduler.add_task(make_waiter(1));
+        scheduler.add_task(make_waiter(2));
+        scheduler.add_task(make_waiter(3));
 
         scheduler.loop_once();
         CHECK(wake_order.empty());
@@ -1184,16 +1164,13 @@ TEST_SUITE("verilator_utils/sync")
         ::verilator_utils::event event{};
         ::std::vector<int> wake_order;
 
-        const auto make_waiter{[&](this auto, int id) -> ::verilator_utils::task<void> {
+        const auto make_waiter{[&](int id) -> ::verilator_utils::task<void> {
             co_await event;
             wake_order.push_back(id);
         }};
-        auto first_task{make_waiter(1)};
-        auto second_task{make_waiter(2)};
-        auto third_task{make_waiter(3)};
-        scheduler.add_task(::std::move(first_task));
-        scheduler.add_task(::std::move(second_task));
-        scheduler.add_task(::std::move(third_task));
+        scheduler.add_task(make_waiter(1));
+        scheduler.add_task(make_waiter(2));
+        scheduler.add_task(make_waiter(3));
 
         scheduler.loop_once();
         CHECK(wake_order.empty());
@@ -1221,11 +1198,11 @@ TEST_SUITE("verilator_utils/sync")
         event.notify_all();
 
         bool woke{};
-        auto waiter_task{[&](this auto) -> ::verilator_utils::task<void> {
+        const auto waiter_task{[&] -> ::verilator_utils::task<void> {
             co_await event;
             woke = true;
-        }()};
-        scheduler.add_task(::std::move(waiter_task));
+        }};
+        scheduler.add_task(waiter_task());
 
         scheduler.loop_once();
         CHECK_FALSE(woke);
@@ -1246,11 +1223,11 @@ TEST_SUITE("verilator_utils/sync")
         event.notify_one();
 
         bool woke{};
-        auto waiter_task{[&](this auto) -> ::verilator_utils::task<void> {
+        const auto waiter_task{[&] -> ::verilator_utils::task<void> {
             co_await event;
             woke = true;
-        }()};
-        scheduler.add_task(::std::move(waiter_task));
+        }};
+        scheduler.add_task(waiter_task());
         scheduler.loop_once();
         CHECK_FALSE(woke);
 
@@ -1270,11 +1247,11 @@ TEST_SUITE("verilator_utils/sync")
         event.notify_all();
 
         bool woke{};
-        auto waiter_task{[&](this auto) -> ::verilator_utils::task<void> {
+        const auto waiter_task{[&] -> ::verilator_utils::task<void> {
             co_await event;
             woke = true;
-        }()};
-        scheduler.add_task(::std::move(waiter_task));
+        }};
+        scheduler.add_task(waiter_task());
         scheduler.loop_once();
         CHECK_FALSE(woke);
 
@@ -1291,14 +1268,14 @@ TEST_SUITE("verilator_utils/sync")
         ::verilator_utils::event event{};
         ::std::size_t wake_count{};
 
-        auto waiter_task{[&](this auto) -> ::verilator_utils::task<void> {
+        const auto waiter_task{[&] -> ::verilator_utils::task<void> {
             for(auto i{0zu}; i != 3; ++i)
             {
                 co_await event;
                 ++wake_count;
             }
-        }()};
-        scheduler.add_task(::std::move(waiter_task));
+        }};
+        scheduler.add_task(waiter_task());
 
         scheduler.loop_once();
         CHECK_EQ(wake_count, 0u);
@@ -1321,7 +1298,7 @@ TEST_SUITE("verilator_utils/sync")
         ::std::vector<int> received;
 
         // 消费者先等待数据，生产者发送数据后等待消费者确认
-        const auto consumer{[&](this auto) -> ::verilator_utils::task<void> {
+        const auto consumer{[&] -> ::verilator_utils::task<void> {
             for(auto i{0zu}; i != item_count; ++i)
             {
                 co_await data_ready;
@@ -1329,7 +1306,7 @@ TEST_SUITE("verilator_utils/sync")
                 data_consumed.notify_all();
             }
         }};
-        const auto producer{[&](this auto) -> ::verilator_utils::task<void> {
+        const auto producer{[&] -> ::verilator_utils::task<void> {
             for(auto i{0zu}; i != item_count; ++i)
             {
                 data_ready.notify_all();
@@ -1337,15 +1314,13 @@ TEST_SUITE("verilator_utils/sync")
             }
         }};
 
-        auto consumer_task{consumer()};
-        scheduler.add_task(::std::move(consumer_task));
+        scheduler.add_task(consumer());
 
         // 消费者先就绪等待数据
         scheduler.loop_once();
         CHECK(received.empty());
 
-        auto producer_task{producer()};
-        scheduler.add_task(::std::move(producer_task));
+        scheduler.add_task(producer());
         scheduler.loop_until_finish();
 
         ::std::vector<int> expected;

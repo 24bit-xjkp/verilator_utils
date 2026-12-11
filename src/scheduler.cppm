@@ -1627,11 +1627,8 @@ namespace verilator_utils
                         // 协程为根协程时执行销毁和异常传播
                         if(handle.done()) { handle_finish_coroutine(pair); }
                     }
-                    else
-                    {
-                        // 若子协程的执行导致根协程完成，也对根协程进行销毁和异常传播
-                        if(finish_entry != nullptr) { handle_finish_coroutine(finish_entry); }
-                    }
+                    // 若子协程的执行导致根协程完成，也对根协程进行销毁和异常传播
+                    else if(finish_entry != nullptr) { handle_finish_coroutine(finish_entry); }
                 }
             }
             catch(...)
@@ -2076,8 +2073,7 @@ namespace verilator_utils
         void register_finish(::verilator_utils::detail::coroutine_pair pair) noexcept
         {
             ::verilator_utils::check{}(::std::nothrow, pair.promise->parent == nullptr, "完成项对只能注册根协程"sv);
-            ::verilator_utils::check{}(::std::nothrow, finish_entry.handle == nullptr, "完成项不为空"sv);
-            finish_entry = pair;
+            ::verilator_utils::check{}(::std::nothrow, ::std::exchange(finish_entry, pair) == nullptr, "完成项不为空"sv);
         }
 
         /**

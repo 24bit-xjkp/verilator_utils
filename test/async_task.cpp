@@ -114,7 +114,7 @@ TEST_SUITE("verilator_utils/async_task")
 
         // 父协程不捕获异步子任务的异常，异常应沿调用链向上传播
         const auto parent{
-            [&](this auto) -> ::verilator_utils::task<void> {
+            [&] -> ::verilator_utils::task<void> {
                 auto child{co_await ::verilator_utils::to_async(child_lambda())};
                 child_handle = child.handle();
                 co_await child;
@@ -499,12 +499,13 @@ TEST_SUITE("verilator_utils/async_task")
 
             // 异步任务必须在协程上下文中创建：父协程结束后async_task对象析构，
             // 挂起在调度器外的异步子协程被分离并托管给调度器，由调度器兜底回收
-            scheduler.add_task([&](this auto) -> ::verilator_utils::task<void> {
+            const auto parent_lambda{[&] -> ::verilator_utils::task<void> {
                 [[maybe_unused]] const auto first{co_await ::verilator_utils::to_async(make_waiter())};
                 [[maybe_unused]] const auto second{co_await ::verilator_utils::to_async(make_waiter())};
                 // 先让两个异步子协程挂起到event上，再结束父协程
                 co_await ::verilator_utils::wait_time(1_ps);
-            }());
+            }};
+            scheduler.add_task(parent_lambda());
             // 两个异步子协程挂起在永不触发的事件上：死锁诊断抛出runtime_error
             CHECK_THROWS_AS(scheduler.loop_until_finish(), ::std::runtime_error);
             scheduler.finish();
