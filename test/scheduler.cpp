@@ -490,6 +490,44 @@ TEST_SUITE("verilator_utils/scheduler")
         CHECK_NOTHROW(finish_task.rethrow_exception());
     }
 
+    TEST_CASE("aborted task reports exited but not finished")
+    {
+        scheduler_fixture fixture{};
+        auto scheduler{fixture.make_scheduler()};
+        bool parent_caught{};
+
+        // 子任务通过异常退出；父任务消费该异常，使子任务帧在检查时仍然存活
+        auto failing_task{[] -> ::verilator_utils::task<void> {
+            throw ::std::runtime_error{"aborted failure"};
+            co_return;
+        }()};
+        const auto failing_parent{
+            [&] -> ::verilator_utils::task<void> {
+                try
+                {
+                    co_await failing_task;
+                }
+                catch(const ::std::runtime_error&)
+                {
+                    parent_caught = true;
+                }
+            },
+        };
+        scheduler.add_task(failing_parent());
+        scheduler.loop_until_finish();
+
+        CHECK(parent_caught);
+        REQUIRE(failing_task.done());
+        CHECK_EQ(failing_task.promise().status, ::verilator_utils::task<void>::status_enum::aborted);
+        CHECK(failing_task.promise().is_coroutine_exited());
+        CHECK_FALSE(failing_task.promise().is_coroutine_finished());
+
+        // 尚未启动的任务既未退出也未完成
+        const auto never_started{[] -> ::verilator_utils::task<void> { co_return; }()};
+        CHECK_FALSE(never_started.promise().is_coroutine_exited());
+        CHECK_FALSE(never_started.promise().is_coroutine_finished());
+    }
+
     TEST_CASE("coroutine_exception converts back to the original exception type")
     {
         const ::verilator_utils::coroutine_exception exception{

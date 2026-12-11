@@ -1138,6 +1138,25 @@ TEST_SUITE("verilator_utils/wrapper")
         CHECK_EQ(full_value, 0x0123'4567'89ab'cdefzu);
     }
 
+    TEST_CASE("vector slice rejects scalar values wider than its slice width")
+    {
+        ::IData data{0xffff'0000u};
+        ::verilator_utils::vector_slice<::IData> byte_slice{data, 15, 8};
+
+        // 赋值与比较共用同一宽度校验：高位不为零时拒绝，且失败不修改目标数据
+        CHECK_THROWS_WITH_AS(byte_slice = 0x100u, ::doctest::Contains{"值宽度超出向量宽度"}, ::verilator_utils::assertion_error);
+        CHECK_THROWS_WITH_AS(static_cast<void>(byte_slice == 0x100zu),
+                             ::doctest::Contains{"值宽度超出向量宽度"},
+                             ::verilator_utils::assertion_error);
+        CHECK_EQ(data, 0xffff'0000u);
+        CHECK_EQ(byte_slice, 0x00zu);
+
+        // 标量赋值只支持不超过64位的切片
+        ::VlWide<3> wide_data{};
+        ::verilator_utils::vector_slice<::VlWide<3>> wide_slice{wide_data, 65, 0};
+        CHECK_THROWS_WITH_AS(wide_slice = 0u, ::doctest::Contains{"不能超过64位"}, ::verilator_utils::assertion_error);
+    }
+
     TEST_CASE("vector slice assigns wide value without touching surrounding bits")
     {
         ::VlWide<3> data{0xffff'ffffu, 0xffff'ffffu, 0x0000'00ffu};
