@@ -10,10 +10,6 @@ function get_target_settings(kind)
         suffix = ""
         rules = "enable_sanitizer"
         generate_compile_commands_json = true
-    elseif kind == "tysan" then
-        suffix = "_tysan"
-        rules = "enable_type_sanitizer"
-        generate_compile_commands_json = false
     elseif kind == "coverage" then
         suffix = "_coverage"
         rules = { "enable_sanitizer", "coverage" }
@@ -25,11 +21,6 @@ function get_target_settings(kind)
     end
 
     return suffix, rules, generate_compile_commands_json
-end
-
----判断是否启用tysan系列目标
-function enable_tysan()
-    return get_config("enable_test") and get_config("enable tysan")
 end
 
 ---判断是否启用fuzz系列目标

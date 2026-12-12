@@ -3,40 +3,6 @@ option("use_sanitizer", function ()
     set_description("启用清洁器支持")
 end)
 
-option("type sanitizer support", function ()
-    set_showmenu(false)
-    set_description("工具链是否支持TySan (-fsanitize=type)")
-
-    on_check(function (option)
-        option:enable(import("core.tool.compiler").has_flags("cxx", "-fsanitize=type"))
-    end)
-end)
-
-option("use_type_sanitizer", function ()
-    set_default(false)
-    set_description("在可能时为单元测试启用TySan支持")
-end)
-
-option("enable tysan", function ()
-    set_showmenu(false)
-    add_deps("type sanitizer support")
-    set_description("在单元测试中启用TySan支持")
-
-    on_check(function (option)
-        if get_config("use_type_sanitizer") then
-            option:enable(true)
-            if not get_config("type sanitizer support") then
-                cprint([[${color.warning}当前工具链不支持TySan，忽略"use_type_sanitizer"选项]])
-                option:enable(false)
-            end
-            if not get_config("use_sanitizer") then
-                cprint([[${color.warning}未启用"use_sanitizer"选项，忽略"use_type_sanitizer"选项]])
-                option:enable(false)
-            end
-        end
-    end)
-end)
-
 std_harden_defines = {
     "_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_" .. (is_mode("debug") and "DEBUG" or "FAST"), "_GLIBCXX_ASSERTIONS"
 }

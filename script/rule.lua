@@ -19,16 +19,6 @@ rule("enable_sanitizer", function ()
     end)
 end)
 
--- TypeSanitizer使用独占的构建配置：它不能与address/leak清洁器同时启用，
--- 因此只在type_sanitizer目标组中使用本规则。
-rule("enable_type_sanitizer", function ()
-    on_load(function (target)
-        target:add("cxflags", "-fsanitize=type", { force = true })
-        target:add("ldflags", "-fsanitize=type", { force = true })
-        target:add("shflags", "-fsanitize=type", { force = true })
-    end)
-end)
-
 rule("enable_lto", function ()
     on_load(function (target)
         if get_config("use_lto") then

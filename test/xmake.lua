@@ -91,6 +91,5 @@ local function register_target(kind, enable)
 end
 
 register_target("common", get_config("enable_test"))
-register_target("tysan", enable_tysan())
 register_target("fuzz", enable_fuzz())
 includes("fuzz/xmake.lua")

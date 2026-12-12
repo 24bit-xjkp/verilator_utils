@@ -30,6 +30,5 @@ local function register_target(kind, enable)
 end
 
 register_target("common", true)
-register_target("tysan", enable_tysan())
 register_target("coverage", enable_coverage())
 register_target("fuzz", enable_fuzz())
