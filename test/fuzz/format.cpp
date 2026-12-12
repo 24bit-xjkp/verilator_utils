@@ -309,6 +309,36 @@ namespace
             ::fuzz::check(!::std::string_view{error.what()}.empty());
         }
 
+        // 近似比较的格式化：覆盖详细说明标志的解析、动态选择与拒绝路径
+        if constexpr(::std::same_as<type, ::std::uint64_t> || ::std::same_as<type, ::std::int64_t> ||
+                     ::std::same_as<type, double>)
+        {
+            const ::verilator_utils::approx<type> tolerance{type{1}, 0.5};
+            ::fuzz::check(::std::format("{}", tolerance).contains("atol"));
+            ::fuzz::check(::doctest::StringMaker<::verilator_utils::approx<type>>::convert(tolerance).size() != 0zu);
+
+            const auto comparison{tolerance(wrapper.value())};
+            // 默认不输出详细说明，只输出被比较的数据
+            ::fuzz::check(::std::format("{}", comparison) == ::std::format("{}", wrapper.value()));
+            // #强制输出详细说明
+            ::fuzz::check(::std::format("{:#}", comparison).contains("atol"));
+            // 嵌套参数在格式化阶段动态选择是否输出详细说明
+            ::fuzz::check(::std::format("{:{}}", comparison, true).contains("value"));
+            ::fuzz::check(::std::format("{:{}}", comparison, false) == ::std::format("{}", wrapper.value()));
+            ::fuzz::check(::doctest::StringMaker<decltype(comparison)>::convert(comparison).size() != 0zu);
+            // 嵌套参数不是bool时必须被格式化器拒绝
+            const int non_boolean{1};
+            try
+            {
+                (void)::std::vformat("{:{}}", ::std::make_format_args(comparison, non_boolean));
+                ::fuzz::fail("non-boolean detail flag was accepted");
+            }
+            catch(const ::std::format_error& error)
+            {
+                ::fuzz::check(!::std::string_view{error.what()}.empty());
+            }
+        }
+
         const auto packed{wrapper.to_verilator()};
         // 浮点格式的底层值转换必须与位表示一致
         if constexpr(::std::same_as<type, float>)

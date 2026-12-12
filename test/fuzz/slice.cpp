@@ -10,6 +10,7 @@ namespace
     using ::verilator_utils::verilator::IData;
     using ::verilator_utils::verilator::QData;
     using ::verilator_utils::verilator::SData;
+    using ::verilator_utils::verilator::VlUnpacked;
     using ::verilator_utils::verilator::VlWide;
 
     /**
@@ -73,6 +74,8 @@ namespace
         nested_fixed_width,
         /// 移位寄存器的差分测试
         shift_register,
+        /// unpacked数组的访问、格式化与格式重建
+        unpacked_array,
         /// 未指定数据格式的切片
         monostate_format,
         /// 操作码总数
@@ -716,6 +719,91 @@ namespace
         ::fuzz::check(!reg.update(::make_storage<type>(0zu), false).has_value());
     }
 
+    /// 用随机数据填充一个存储单元
+    template <typename type>
+    void fill_storage(type& value, ::fuzz::reader& input)
+    {
+        if constexpr(::verilator_utils::is_vl_wide<type>)
+        {
+            for(::std::size_t word{}; word != type::Words; ++word)
+            {
+                value.m_storage[word] = static_cast<::EData>(input.uint(4));
+            }
+        }
+        else
+        {
+            value = static_cast<type>(input.u64());
+        }
+    }
+
+    /// unpacked数组的访问、格式化与格式重建
+    template <typename type, ::std::size_t n>
+    void op_unpacked_array_impl(::fuzz::reader& input)
+    {
+        using storage_t = ::VlUnpacked<type, n>;
+        using array_t = ::verilator_utils::unpacked_array<type, n>;
+
+        storage_t storage{};
+        ::std::array<::std::vector<bool>, n> bits{};
+        for(auto i{0zu}; i != n; ++i)
+        {
+            ::fill_storage(storage.m_storage[i], input);
+            bits[i] = ::to_bits(storage.m_storage[i]);
+        }
+
+        // 十六进制与二进制格式对任意宽度和存储类型都有效
+        constexpr auto bounded_capacity{::std::min(::capacity<type>, ::std::size_t{64zu})};
+        const auto width{static_cast<::std::size_t>(input.range(1, bounded_capacity))};
+        const auto format{input.boolean() ? ::verilator_utils::data_format::format{::verilator_utils::hex}
+                                          : ::verilator_utils::data_format::format{::verilator_utils::bin}};
+        array_t array{storage, width, format};
+        ::fuzz::check(array.size() == n);
+        ::fuzz::check(array.width() == width);
+        ::fuzz::check(array.format().index() == format.index());
+        for(auto i{0zu}; i != n; ++i)
+        {
+            ::fuzz::check(array[i].width() == width);
+            ::check_slice(array[i], bits[i], 0, "unpacked array element");
+        }
+
+        // 格式化接口必须与to_string一致
+        ::fuzz::check(array.to_string() == ::std::format("{}", array));
+        ::std::string buffer{};
+        array.format_to(::std::back_inserter(buffer));
+        ::fuzz::check(buffer == array.to_string());
+
+        // 元素访问与span视图必须指向相同的元素
+        const auto view{array.span()};
+        ::fuzz::check(view.size() == n);
+        for(auto i{0zu}; i != n; ++i) { ::check_slice(view[i], bits[i], 0, "unpacked array span"); }
+
+        // 打包格式只保留宽度与格式，重建的数组必须得到相同的表示
+        const auto packed{array.dump_format()};
+        ::fuzz::check(packed.first == width);
+        const array_t restored{storage, packed};
+        ::fuzz::check(restored.width() == width);
+        ::fuzz::check(restored.to_string() == array.to_string());
+
+        // make_unpacked_array默认使用十六进制格式
+        const auto made{::verilator_utils::make_unpacked_array(storage, width)};
+        ::fuzz::check(made.size() == n);
+        ::fuzz::check(made.width() == width);
+        ::fuzz::check(made.to_string() == array_t{storage, width, ::verilator_utils::hex}.to_string());
+    }
+
+    /// 按元素个数分派unpacked数组测试
+    template <typename type>
+    void op_unpacked_array(::fuzz::reader& input)
+    {
+        const auto n{static_cast<::std::size_t>(input.range(1, 3))};
+        switch(n)
+        {
+            case 1zu: ::op_unpacked_array_impl<type, 1zu>(input); break;
+            case 2zu: ::op_unpacked_array_impl<type, 2zu>(input); break;
+            default: ::op_unpacked_array_impl<type, 3zu>(input); break;
+        }
+    }
+
     /// 未指定数据格式的切片必须被拒绝
     template <typename type>
     void op_monostate_format(type& data, ::fuzz::reader& input)
@@ -765,6 +853,7 @@ namespace
                     // 移位寄存器只支持格式包装器的数据类型
                     if constexpr(::verilator_utils::is_format_wrapper_data_type<type>) { ::op_shift_register<type>(input); }
                     break;
+                case op_t::unpacked_array: ::op_unpacked_array<type>(input); break;
                 case op_t::monostate_format: ::op_monostate_format(data, input); break;
                 case op_t::total_ops: ::std::unreachable();  // 取模映射不会产生该取值
             }

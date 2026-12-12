@@ -56,6 +56,10 @@ namespace
         nonblocking,
         /// 批量等待者：触发挂起队列的前缀回收与收缩路径
         bulk_waiter,
+        /// 开启栈回溯后的等待舍入警告
+        warn_rounding_stacktrace,
+        /// 时间单位与时间精度相同时的时间字符串
+        time_format_equal_unit,
         /// 操作码总数
         total_ops,
     };
@@ -132,6 +136,8 @@ namespace
         try_put,
         /// 批量读写以触发空闲存储的回收路径
         recycle,
+        /// 有限容量邮箱的写满与读空，触发环形缓冲区回绕
+        bounded_cycle,
         /// 非阻塞窥视
         try_peek,
         /// 操作码总数
@@ -155,6 +161,8 @@ namespace
         pool_exceptions,
         /// 从根协程抛出异常
         root_exception,
+        /// 开启栈回溯后从根协程抛出异常
+        root_exception_stacktrace,
         /// 协程状态对比较、时间配置校验与格式化路径
         misc,
         /// 读取时间
@@ -252,6 +260,8 @@ namespace
         bool clock_started{};
         /// 是否观察到仿真错误标志
         bool error_seen{};
+        /// 根协程异常是否应当携带协程栈回溯
+        bool expect_exception_stacktrace{};
     };
 
     [[nodiscard]] ::verilator_utils::task<void>
@@ -383,12 +393,27 @@ namespace
         ::fuzz::check(::std::string{error.what()} == text);
     }
 
-    /// 检查协程异常的报告与原始异常访问路径
-    void check_coroutine_exception(const ::verilator_utils::coroutine_exception& error)
+    /**
+     * @brief 检查协程异常的报告与原始异常访问路径
+     *
+     * @param error 协程异常
+     * @param expect_stacktrace 异常是否应当携带协程栈回溯
+     */
+    void check_coroutine_exception(const ::verilator_utils::coroutine_exception& error, bool expect_stacktrace)
     {
         ::fuzz::check(static_cast<bool>(error.exception()));
-        // 栈回溯由fuzz_support关闭，经过根协程传播的异常不携带协程栈帧
-        ::fuzz::check(error.stacktrace().empty());
+        if(expect_stacktrace)
+        {
+            // 开启栈回溯时，根协程的未处理异常必须携带非空的协程栈回溯
+            ::fuzz::check(!error.stacktrace().empty());
+            ::fuzz::check(!error.stacktrace().frames.empty());
+            ::fuzz::check(error.stacktrace().frames.front().location.line() != 0);
+        }
+        else
+        {
+            // 栈回溯由fuzz_support关闭，经过根协程传播的异常不携带协程栈帧
+            ::fuzz::check(error.stacktrace().empty());
+        }
         const ::std::string text{error.what()};
         ::fuzz::check(!text.empty());
         ::fuzz::check(::std::string{error.what()} == text);
@@ -429,6 +454,36 @@ namespace
         {
             ::inspect_assertion_error(error);
         }
+    }
+
+    /**
+     * @brief 检查时间单位与时间精度相同时的时间字符串
+     *
+     * 此时每个时间精度恰好是输出单位的整数倍，时间字符串不包含小数部分
+     * @param selector 选择时间单位与当前时间
+     */
+    void check_time_format_equal_unit(::std::uint64_t selector)
+    {
+        struct unit_case
+        {
+            ::std::int32_t exponent;
+            ::std::string_view suffix;
+        };
+
+        constexpr static ::std::array test_cases{
+            unit_case{0,   "s"sv },
+            unit_case{-3,  "ms"sv},
+            unit_case{-6,  "us"sv},
+            unit_case{-9,  "ns"sv},
+            unit_case{-12, "ps"sv},
+            unit_case{-15, "fs"sv},
+        };
+        const auto [exponent, suffix]{test_cases[selector % test_cases.size()]};
+        ::scheduler_fixture fixture{exponent, exponent};
+        const auto scheduler{fixture.make_scheduler()};
+        const auto time{selector % 1000zu};
+        fixture.context.time(time);
+        ::fuzz::check(scheduler.time_in_string() == ::std::format("{}{}", time, suffix), time);
     }
 
     /// 触发框架断言并检查报告路径
@@ -902,6 +957,24 @@ namespace
                             for(auto i{0zu}; i != count; ++i) { ::fuzz::check(infinite.try_get().has_value()); }
                             break;
                         }
+                        case mailbox_op_t::bounded_cycle:
+                        {
+                            // 有限容量邮箱的环形缓冲区：清空、写满、读空，
+                            // 使head_index与tail_index回绕并覆盖取模后的写入路径
+                            auto& bounded{(*ctx.mailboxes)[1]};
+                            while(bounded.try_get().has_value()) {}
+                            ::fuzz::check(bounded.num() == 0zu);
+                            constexpr ::std::size_t capacity{4zu};
+                            for(auto i{0zu}; i != capacity; ++i) { ::fuzz::check(bounded.try_put(i)); }
+                            ::fuzz::check(bounded.num() == capacity);
+                            ::fuzz::check(!bounded.try_put(capacity));
+                            for(auto i{0zu}; i != capacity; ++i) { ::fuzz::check(bounded.try_get().has_value()); }
+                            ::fuzz::check(bounded.num() == 0zu);
+                            // 回绕后再次写满，继续使用tail_index取模得到的槽位
+                            for(auto i{0zu}; i != capacity; ++i) { ::fuzz::check(bounded.try_put(i)); }
+                            ::fuzz::check(bounded.num() == capacity);
+                            break;
+                        }
                         case mailbox_op_t::try_peek:
                         {
                             const auto before{mailbox.num()};
@@ -998,6 +1071,18 @@ namespace
                                     ::std::make_exception_ptr(::probe_error{.value = static_cast<int>(current.a % 7u)})};
                             }
                             if((current.a & 2u) != 0u) { ::verilator_utils::check{}(false, "模糊测试触发的断言{}"sv, current.a); }
+                            // NOLINTNEXTLINE(bugprone-std-exception-baseclass)
+                            throw ::probe_error{.value = static_cast<int>(current.a % 7u)};
+                        case nonblocking_op_t::root_exception_stacktrace:
+                            // 保持栈回溯开启直到协程结束，使final_suspend为未处理异常生成栈回溯；
+                            // 配置由run_program在本次运行结束时恢复
+                            if(depth != 0zu) { break; }
+                            {
+                                auto config{::verilator_utils::assertion_config()};
+                                config.stacktrace = true;
+                                ::verilator_utils::set_assertion_config(config);
+                                ctx.expect_exception_stacktrace = true;
+                            }
                             // NOLINTNEXTLINE(bugprone-std-exception-baseclass)
                             throw ::probe_error{.value = static_cast<int>(current.a % 7u)};
                         case nonblocking_op_t::misc:  // 杂项：协程状态对比较、时间配置校验与格式化路径
@@ -1198,6 +1283,22 @@ namespace
                     }
                     break;
                 }
+                case op_t::warn_rounding_stacktrace:  // 开启栈回溯后的等待舍入警告
+                {
+                    // 模糊测试默认关闭栈回溯以提升吞吐，这里临时开启以覆盖警告消息中的协程栈回溯
+                    const ::assertion_config_scope scope{true};
+                    const auto before{static_cast<::std::uint64_t>(ctx.scheduler->time_in_time_precision())};
+                    // 1.5个时间精度：余数恰为半个精度且商为奇数，roundToEven进位到2
+                    const auto rounded{co_await ::verilator_utils::detail::round_to_time_precision(
+                        ::verilator_utils::femtosecond_t{ctx.precision_fs + ctx.precision_fs / 2zu})};
+                    ::fuzz::check(rounded == 2zu, rounded);
+                    // 舍入检查本身不推进仿真时间
+                    ::fuzz::check(static_cast<::std::uint64_t>(ctx.scheduler->time_in_time_precision()) == before);
+                    break;
+                }
+                case op_t::time_format_equal_unit:  // 时间单位与时间精度相同时的时间字符串
+                    ::check_time_format_equal_unit(current.a);
+                    break;
                 case op_t::total_ops: ::std::unreachable();  // 取模映射不会产生该取值
             }
         }
@@ -1307,7 +1408,7 @@ namespace
         catch(const ::verilator_utils::coroutine_exception& error)
         {
             // 根协程抛出的非取消异常：检查协程异常的报告与原始异常访问路径
-            ::check_coroutine_exception(error);
+            ::check_coroutine_exception(error, ctx.expect_exception_stacktrace);
             ++coroutine_errors;
             scheduler.finish();
         }
@@ -1337,6 +1438,7 @@ namespace
                      bool no_colors)
     {
         // 断言消息的颜色配置由输入决定：覆盖彩色输出与强制非彩色输出两条路径
+        const auto previous_config{::verilator_utils::assertion_config()};
         ::verilator_utils::set_assertion_config({.force_colors = force_colors, .no_colors = no_colors, .stacktrace = false});
 
         // 框架中不抛出的运行时校验通过与doctest的集成点报告失败，这里提供测试上下文使报告可读
@@ -1399,6 +1501,8 @@ namespace
 
         // 每个协程帧都必须恰好回收一次
         ::fuzz::check(created == destroyed, created);
+        // 输入可以让根协程在栈回溯开启时抛出异常，这里恢复进入本次运行前的配置
+        ::verilator_utils::set_assertion_config(previous_config);
     }
 
     int do_fuzz(const ::std::uint8_t* data, ::std::size_t size)
