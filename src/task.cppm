@@ -181,7 +181,7 @@ namespace verilator_utils::detail
         explicit eval_stage_awaiter(scheduler_t& scheduler, scheduler_t::eval_stage_enum eval_stage) :
             scheduler{scheduler}, eval_stage{eval_stage}
         {
-            ::verilator_utils::check{}((eval_stage & scheduler_t::unschedulable_stage_mask) == 0,
+            ::verilator_utils::check{}((eval_stage & scheduler_t::unwaitable_stage_mask) == 0,
                                        "评估阶段{}不可等待"sv,
                                        eval_stage);
         }

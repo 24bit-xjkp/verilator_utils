@@ -1465,7 +1465,7 @@ namespace verilator_utils::detail
 
         // --- 仿真循环阶段 ---
 
-        /// 评估已就绪任务
+        /// 评估已就绪任务，由于不评估事件队列，因此不可等待
         eval_ready_task = 1zu << 2zu,
         /// 电路评估前
         before_dut_eval = 1zu << 3zu,
@@ -1473,7 +1473,7 @@ namespace verilator_utils::detail
         on_dut_eval = 1zu << 4zu,
         /// 电路评估后
         after_dut_eval = 1zu << 5zu,
-        /// 一轮评估完成，该阶段处理评估后回调
+        /// 一轮评估完成，该阶段不进行协程调度
         eval_end = 1zu << 6zu
     };
 
@@ -1485,10 +1485,11 @@ namespace verilator_utils::detail
                                        ::verilator_utils::detail::eval_stage_enum rhs) noexcept
     { return ::std::to_underlying(lhs) & ::std::to_underlying(rhs); }
 
-    /// 不可调度阶段掩码：这些阶段无法作为wait_eval_stage的等待目标
-    constexpr auto unschedulable_stage_mask{::verilator_utils::detail::eval_stage_enum::not_begin |
-                                            ::verilator_utils::detail::eval_stage_enum::after_initial_eval |
-                                            ::verilator_utils::detail::eval_stage_enum::on_dut_eval};
+    /// 不可等待阶段掩码：这些阶段无法作为wait_eval_stage的等待目标
+    constexpr auto unwaitable_stage_mask{
+        ::verilator_utils::detail::eval_stage_enum::not_begin | ::verilator_utils::detail::eval_stage_enum::after_initial_eval |
+        ::verilator_utils::detail::eval_stage_enum::eval_ready_task | ::verilator_utils::detail::eval_stage_enum::on_dut_eval |
+        ::verilator_utils::detail::eval_stage_enum::eval_end};
 }  // namespace verilator_utils::detail
 
 namespace verilator_utils
@@ -1498,8 +1499,8 @@ namespace verilator_utils
         /// 评估阶段枚举
         using eval_stage_enum = ::verilator_utils::detail::eval_stage_enum;
 
-        /// 不可调度阶段掩码
-        constexpr static auto unschedulable_stage_mask{::verilator_utils::detail::unschedulable_stage_mask};
+        /// 不可等待阶段掩码
+        constexpr static auto unwaitable_stage_mask{::verilator_utils::detail::unwaitable_stage_mask};
 
     private:
         /// 指向VerilatedModel的指针，由dut类型擦除得到
@@ -1918,8 +1919,8 @@ namespace verilator_utils
             ready_queue_eval();
 
             // 推进时间步，执行新的就绪协程
-            wait_queue_eval();
             eval_stage_ = before_dut_eval;
+            wait_queue_eval();
             ready_queue_eval();
             // 循环评估事件队列和就绪队列，直到收敛
             while(event_queue_eval()) { ready_queue_eval(); }
@@ -1934,7 +1935,6 @@ namespace verilator_utils
 
             // 结束一轮评估
             eval_stage_ = eval_end;
-            while(event_queue_eval()) { ready_queue_eval(); }
             eval_end_callback_queue_eval();
         }
 

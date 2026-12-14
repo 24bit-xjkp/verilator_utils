@@ -1177,24 +1177,26 @@ namespace
                                 {
                                     using stage_t = ::verilator_utils::eval_scheduler::eval_stage_enum;
                                     // 不可等待的评估阶段必须被拒绝
-                                    constexpr ::std::array unschedulable_stages{stage_t::not_begin,
-                                                                                stage_t::after_initial_eval,
-                                                                                stage_t::on_dut_eval};
-                                    for(const auto stage: unschedulable_stages)
+                                    constexpr ::std::array unwaitable_stages{stage_t::not_begin,
+                                                                             stage_t::after_initial_eval,
+                                                                             stage_t::eval_ready_task,
+                                                                             stage_t::on_dut_eval,
+                                                                             stage_t::eval_end};
+                                    for(const auto stage: unwaitable_stages)
                                     {
                                         try
                                         {
                                             co_await ::verilator_utils::wait_eval_stage(*ctx.scheduler, stage);
-                                            ::fuzz::fail("unschedulable eval stage was accepted");
+                                            ::fuzz::fail("unwaitable eval stage was accepted");
                                         }
                                         catch(const ::verilator_utils::assertion_error& error)
                                         {
                                             ::inspect_assertion_error(error);
                                         }
                                     }
-                                    // eval_end在每轮评估结束时可调度，应当在本轮恢复
-                                    co_await ::verilator_utils::wait_eval_stage(*ctx.scheduler, stage_t::eval_end);
-                                    ::fuzz::check(ctx.scheduler->eval_stage() == stage_t::eval_end);
+                                    // 可等待的评估阶段应当能正常恢复并停留在目标阶段
+                                    co_await ::verilator_utils::wait_eval_stage(*ctx.scheduler, stage_t::after_dut_eval);
+                                    ::fuzz::check(ctx.scheduler->eval_stage() == stage_t::after_dut_eval);
                                     break;
                                 }
                                 case misc_op_t::coroutine_exception:

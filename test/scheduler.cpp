@@ -1097,22 +1097,23 @@ TEST_SUITE("verilator_utils/scheduler")
         CHECK(seen_after_eval);
     }
 
-    TEST_CASE("unschedulable eval stages are rejected as wait targets")
+    TEST_CASE("unwaitable eval stages are rejected as wait targets")
     {
         scheduler_fixture fixture{};
         auto scheduler{fixture.make_scheduler()};
         using enum ::verilator_utils::eval_scheduler::eval_stage_enum;
 
-        constexpr ::std::array unschedulable_stages{not_begin, after_initial_eval, on_dut_eval};
-        for(const auto stage: unschedulable_stages)
+        constexpr ::std::array unwaitable_stages{not_begin, after_initial_eval, eval_ready_task, on_dut_eval, eval_end};
+        for(const auto stage: unwaitable_stages)
         {
             CHECK_THROWS_WITH_AS((void)::verilator_utils::wait_eval_stage(scheduler, stage),
                                  ::doctest::Contains{"不可等待"},
                                  ::verilator_utils::assertion_error);
         }
 
-        // eval_end在每轮评估结束时可调度，属于合法的等待目标
-        CHECK_NOTHROW((void)::verilator_utils::wait_eval_stage(scheduler, eval_end));
+        // 仿真循环中只有before_dut_eval和after_dut_eval可作为等待目标
+        CHECK_NOTHROW((void)::verilator_utils::wait_eval_stage(scheduler, before_dut_eval));
+        CHECK_NOTHROW((void)::verilator_utils::wait_eval_stage(scheduler, after_dut_eval));
     }
 
     TEST_CASE("waiting for an earlier stage defers to the next evaluation")
@@ -1143,34 +1144,27 @@ TEST_SUITE("verilator_utils/scheduler")
         CHECK(scheduler.empty());
     }
 
-    TEST_CASE("eval_end waits resume once per evaluation")
+    TEST_CASE("time waits resume at before_dut_eval after advancing the time step")
     {
         scheduler_fixture fixture{};
         auto scheduler{fixture.make_scheduler()};
         using enum ::verilator_utils::eval_scheduler::eval_stage_enum;
-        ::std::size_t end_count{};
+        bool resumed{};
+        auto observed_stage{not_begin};
 
-        // 每个评估周期只在eval_end恢复一次，不能在同一周期内重复恢复
         const auto&& task{
             [&] -> ::verilator_utils::task<void> {
-                while(end_count != 3zu)
-                {
-                    co_await ::verilator_utils::wait_eval_stage(scheduler, after_dut_eval);
-                    co_await ::verilator_utils::wait_eval_stage(scheduler, eval_end);
-                    CHECK_EQ(scheduler.eval_stage(), eval_end);
-                    ++end_count;
-                }
+                co_await ::verilator_utils::wait_time(1_ps);
+                resumed = true;
+                observed_stage = scheduler.eval_stage();
             },
         };
 
         scheduler.add_task(task());
         scheduler.loop_once();
-        CHECK_EQ(end_count, 1u);
-        scheduler.loop_once();
-        CHECK_EQ(end_count, 2u);
-        scheduler.loop_once();
-        CHECK_EQ(end_count, 3u);
-        CHECK(scheduler.empty());
+        CHECK(resumed);
+        CHECK_EQ(observed_stage, before_dut_eval);
+        CHECK_EQ(scheduler.time_in_time_precision(), 1u);
     }
 
     TEST_CASE("eval stages resume in order within one evaluation")
@@ -1180,26 +1174,26 @@ TEST_SUITE("verilator_utils/scheduler")
         using enum ::verilator_utils::eval_scheduler::eval_stage_enum;
         ::std::vector<::std::string_view> order{};
 
+        const auto&& before_task{
+            [&] -> ::verilator_utils::task<void> {
+                co_await ::verilator_utils::wait_eval_stage(scheduler, before_dut_eval);
+                order.emplace_back("before_dut_eval"sv);
+            },
+        };
         const auto&& after_task{
             [&] -> ::verilator_utils::task<void> {
                 co_await ::verilator_utils::wait_eval_stage(scheduler, after_dut_eval);
                 order.emplace_back("after_dut_eval"sv);
             },
         };
-        const auto&& end_task{
-            [&] -> ::verilator_utils::task<void> {
-                co_await ::verilator_utils::wait_eval_stage(scheduler, eval_end);
-                order.emplace_back("eval_end"sv);
-            },
-        };
 
         scheduler.add_task(after_task());
-        scheduler.add_task(end_task());
+        scheduler.add_task(before_task());
         scheduler.loop_once();
 
         REQUIRE_EQ(order.size(), 2u);
-        CHECK_EQ(order[0], "after_dut_eval"sv);
-        CHECK_EQ(order[1], "eval_end"sv);
+        CHECK_EQ(order[0], "before_dut_eval"sv);
+        CHECK_EQ(order[1], "after_dut_eval"sv);
     }
 
     TEST_CASE("eval stage formatter names every stage")
