@@ -271,7 +271,7 @@ xmake test --output-on-failure -g "unit_test*"
 
 ## 交付前检查
 
-交付前执行 `verilator-utils-pre-delivery-check` skill（激活 `.venv` → 生成编译数据库 → clang-tidy → clang-format），本 skill 不重复其中内容。对测试作者而言要额外记住：
+交付前执行 `verilator-utils-pre-delivery-check` skill，本 skill 不重复其中内容。对测试作者而言要额外记住：
 
 - 新测试不应引入任何 clang-tidy 告警，基线是 0 error / 0 warning。
 - 格式化会改写测试文件，之后要确认没有语义变化，再重跑受影响的测试。

@@ -174,7 +174,7 @@ TEST_SUITE("edge_detector")
 
 ## 交付前检查
 
-执行 `verilator-utils-pre-delivery-check` skill（激活 `.venv` → 生成编译数据库 → clang-tidy → clang-format），本 skill 不重复其中内容。审查时需要额外注意：
+执行 `verilator-utils-pre-delivery-check` skill，本 skill 不重复其中内容。审查时需要额外注意：
 
 - 先 clang-tidy 后 format，两者都要跑；只读审查也应执行，因为新告警可能正是本次改动引入的缺陷。
 - 格式化会就地改写文件，改出来的内容必须复核为纯格式化（无参数默认值、无语义变化），并保持 `git diff --check` 通过。

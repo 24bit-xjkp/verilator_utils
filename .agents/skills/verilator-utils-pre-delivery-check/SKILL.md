@@ -1,6 +1,6 @@
 ---
 name: verilator-utils-pre-delivery-check
-description: 'Use when: finishing any C++ work in the verilator_utils repository and before reporting it as done — covers activating the Python environment for every xmake invocation, regenerating the compile database with --lsp=clangd, running clang-tidy static analysis and clang-format over the hand-written sources, interpreting the clean baseline, and handling third-party clang-tidy warnings by proposing a .clang-tidy change.'
+description: 'Use when: finishing any C++ work in the verilator_utils repository and before reporting it as done — covers activating the Python environment for every xmake invocation, compiling all targets to avoid stale BMI, regenerating the compile database with --lsp=clangd, running clang-tidy static analysis and clang-format over the hand-written sources, interpreting the clean baseline, and handling third-party clang-tidy warnings by proposing a .clang-tidy change.'
 argument-hint: 'No arguments needed；如为第三方库告警，请给出告警文本与文件行号'
 ---
 
@@ -19,7 +19,16 @@ source .venv/bin/activate
 
 项目内有两条链路依赖 Python：Python 脚本规则（生成 SystemVerilog 源与激励数据、可视化）与 `script/scan_deps.py`（依赖扫描，生成编译数据库时会走到）。未激活环境时典型报错是 `ModuleNotFoundError: No module named 'depfinder'`。
 
-## 2. 生成编译数据库
+## 2. 编译全部目标并生成编译数据库
+
+先编译工作区中的全部目标，减少 BMI（模块接口）过时的可能：
+
+```bash
+xmake -a
+```
+
+- 这条命令属于构建入口（当前实现为 `xmake -a`），会编译工作区中的所有目标；其他目标构建出的 BMI 停留在旧状态时，clang-tidy 分析模块导入可能读到过期接口，产生假错误或假告警。
+- 它必须放在生成编译数据库与运行 clang-tidy **之前**。
 
 clang-tidy 依赖 `.vscode/compile_commands.json`，必须用下面这条命令生成：
 
@@ -29,7 +38,7 @@ xmake project -k compile_commands --lsp=clangd .vscode
 
 - 一定要带 `--lsp=clangd`：它写入 clangd/clang-tidy 所需的完整编译参数（含 `-isystem`、`@*.requiresflags.txt` 等）。
 - 文件为空或过期时，clang-tidy 会退化成 `Running without flags`，把模块导入报成 `expected template` / `unknown type name 'import'` 之类的**假错误**，并连带在第三方头文件上刷出大量**假告警**。
-- **看到任何 clang-tidy 告警，先重跑本命令，再判断告警真假。**
+- **看到任何 clang-tidy 告警，先重跑第 2 节的 `xmake -a` 与编译数据库生成命令，再判断告警真假。**
 
 ## 3. 运行两条指定命令
 
@@ -81,7 +90,7 @@ git status --short
 
 当 clang-tidy 报出来自第三方库（doctest、cpptrace、Verilator 头等）的告警时，按以下顺序处理，**不要**通过修改业务代码、加 `NOLINT` 或改格式来"消音"：
 
-1. **先排除编译数据库问题**：重跑第 2 节的命令。第 3 节基线是干净的，多数"第三方告警"其实是编译数据库缺失造成的假象。
+1. **先排除编译数据库与 BMI 过时问题**：重跑第 2 节的 `xmake -a` 和编译数据库生成命令。第 3 节基线是干净的，多数"第三方告警"其实是编译数据库缺失或 BMI 过时造成的假象。
 2. **确认是真实第三方告警后，提示用户修改 `.clang-tidy`，并给出可直接套用的方案**。方案至少包含：改哪里（`HeaderFilterRegex` 还是 `Checks`）、改动前后的确切文本、以及副作用。
 3. 典型改法：
 
@@ -106,8 +115,8 @@ git status --short
 
 ## 检查清单
 
-- 运行 xmake 前已 `source .venv/bin/activate`。
-- `.vscode/compile_commands.json` 是本次用 `--lsp=clangd` 生成的。
+- 运行 xmake 前已 `source .venv/bin/activate`，且已用 `xmake -a` 编译全部目标。
+- `.vscode/compile_commands.json` 是本次用 `--lsp=clangd` 生成的，生成前已运行 `xmake -a`。
 - 两条指定命令均已运行，且 clang-tidy 输出仍是 0 error / 0 warning（或有明确解释）。
 - `xmake format` 没有引入语义变化，`git diff --check` 通过。
 - 第三方告警已按上面的约定处理（先排查编译数据库；确认为真实告警时给出 `.clang-tidy` 修改方案，而不是消音）。

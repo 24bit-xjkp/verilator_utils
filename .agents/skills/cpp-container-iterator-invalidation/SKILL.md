@@ -174,7 +174,7 @@ for(auto iter{items.begin()}, end{items.end()}; iter != end;)
 
 ## 交付前检查
 
-交付前执行 `verilator-utils-pre-delivery-check` skill（激活 `.venv` → 生成编译数据库 → clang-tidy → clang-format），本 skill 不重复其中内容。与本 skill 相关的额外要求：
+交付前执行 `verilator-utils-pre-delivery-check` skill，本 skill 不重复其中内容。与本 skill 相关的额外要求：
 
 - 静态分析抓不到全部迭代器误用，最终判据仍是"在带迭代器调试/加固的配置下跑通并断言语义结果"。
 - 格式化会就地改写文件，之后要确认没有语义变化（尤其不要把 `iter = items.erase(iter)` 之类的关键语句改错），并保持 `git diff --check` 通过。
