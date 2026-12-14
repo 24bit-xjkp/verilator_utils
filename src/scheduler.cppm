@@ -1609,9 +1609,8 @@ namespace verilator_utils
          * @brief 评估就绪队列，然后清理完成项
          *
          */
-        bool ready_queue_eval()
+        void ready_queue_eval()
         {
-            const bool any_coroutine_run{!ready_queue.empty()};
             auto i{0zu};
             try
             {
@@ -1638,7 +1637,6 @@ namespace verilator_utils
                 throw;
             }
             ready_queue.clear();
-            return any_coroutine_run;
         }
 
         /**
@@ -1897,7 +1895,7 @@ namespace verilator_utils
             suspend_entry_queue.clear();
 
             // 仿真已结束，被唤醒的协程都会经由协作式取消正常退出，异常不可能从析构函数中传播
-            while(!ready_queue.empty()) { ready_queue_eval(); }
+            ready_queue_eval();
         }
 
         /**
@@ -1917,12 +1915,12 @@ namespace verilator_utils
 
             eval_stage_ = eval_ready_task;
             // 执行已就绪协程
-            while(ready_queue_eval()) {}
+            ready_queue_eval();
 
             // 推进时间步，执行新的就绪协程
             wait_queue_eval();
             eval_stage_ = before_dut_eval;
-            while(ready_queue_eval()) {}
+            ready_queue_eval();
             // 循环评估事件队列和就绪队列，直到收敛
             while(event_queue_eval()) { ready_queue_eval(); }
 
@@ -1962,7 +1960,7 @@ namespace verilator_utils
             using enum eval_stage_enum;
             ::verilator_utils::check{}(eval_stage_ <= after_initial_eval, "已进入仿真循环阶段，不能执行初始化"sv);
             ::verilator_utils::check{}(eval_stage_ == not_begin, "已执行过initial_eval，不应再次执行"sv);
-            while(ready_queue_eval()) {}
+            ready_queue_eval();
             eval_stage_ = after_initial_eval;
         }
 
