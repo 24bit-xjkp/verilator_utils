@@ -13,8 +13,8 @@ add_requires("doctest_module", "cpptrace", "verilator >=5.050")
 add_packages("verilator")
 -- 未插桩的代码和插桩代码需要通过动态链接隔离
 add_requireconfs("cpptrace", { configs = { shared = get_config("use_sanitizer") } })
--- libdwarf 2.3.3起默认构建动态库
-add_requireconfs("cpptrace.libdwarf", { override = true, version = "<=2.3.2" })
+-- doctest_module也需要为动态库才能在测试程序和verilator_utils间共享
+add_requireconfs("doctest_module", { configs = { shared = is_kind("shared") } })
 set_exceptions("cxx")
 set_policy("build.c++.modules.hide_dependencies", true)
 set_policy("build.c++.modules.clang.precompile_reduced_bmi", true)
