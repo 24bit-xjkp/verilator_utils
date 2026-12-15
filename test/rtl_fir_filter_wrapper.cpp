@@ -80,7 +80,8 @@ TEST_SUITE("fir_filter")
             for(const std::int64_t output: ref)
             {
                 // o_valid是一个脉冲信号，将其作为检查的触发源
-                co_await verify_at(port.o_valid[filter_index][0], [&] {
+                const auto o_valid{port.o_valid[filter_index][0]};
+                co_await verify_at(o_valid, [&] {
                     CAPTURE(filter_index);
                     CHECK_EQ(port_t::tol(output), port.out[filter_index].to_underlying<std::int64_t>());
                 });

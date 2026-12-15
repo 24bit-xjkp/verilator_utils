@@ -1,5 +1,7 @@
 module;
 #include <doctest_macros.hpp>
+// NOLINTNEXTLINE(cppcoreguidelines-macro-usage)
+#define EDGE_DETECTOR_DELETE_REASON "edge_detector内使用指向信号的指针，不支持右值类型的信号"
 export module verilator_utils:task;
 import :scheduler;
 import :wrapper;
@@ -417,6 +419,7 @@ export namespace verilator_utils
          * @tparam slice_type 信号切片类型
          * @param bit 要检测的信号
          * @param edge_to_detect 要检测的边沿
+         * @note 信号切片的生命周期应不短于该对象
          */
         template <::verilator_utils::is_bit_slice slice_type>
         edge_detector(const slice_type& bit, ::verilator_utils::edge_enum edge_to_detect) :
@@ -424,6 +427,9 @@ export namespace verilator_utils
             edge_to_detect_{edge_to_detect}
         {
         }
+
+        edge_detector(const ::verilator_utils::is_bit_slice auto&& bit,
+                      ::verilator_utils::edge_enum edge_to_detect) = delete(EDGE_DETECTOR_DELETE_REASON);
 
         /**
          * @brief 获取边沿检测结果
@@ -494,6 +500,10 @@ export namespace verilator_utils
                     return edge_to_wait == 0;
                 });
         }
+
+        auto wait_edge(const ::verilator_utils::is_bit_slice auto&& bit,
+                       ::verilator_utils::edge_enum edge_to_detect,
+                       ::std::size_t edge_to_wait = 1) = delete(EDGE_DETECTOR_DELETE_REASON);
     }  // namespace detail
 
     /**
@@ -508,6 +518,9 @@ export namespace verilator_utils
     [[nodiscard]] auto wait_posedge(const ::verilator_utils::is_bit_slice auto& bit, ::std::size_t edge_to_wait = 1)
     { return ::verilator_utils::detail::wait_edge(bit, ::verilator_utils::edge_enum::rising, edge_to_wait); }
 
+    auto wait_posedge(const ::verilator_utils::is_bit_slice auto&& bit,
+                      ::std::size_t edge_to_wait = 1) = delete(EDGE_DETECTOR_DELETE_REASON);
+
     /**
      * @brief 等待下降沿
      *
@@ -520,6 +533,9 @@ export namespace verilator_utils
     [[nodiscard]] auto wait_negedge(const ::verilator_utils::is_bit_slice auto& bit, ::std::size_t edge_to_wait = 1)
     { return ::verilator_utils::detail::wait_edge(bit, ::verilator_utils::edge_enum::falling, edge_to_wait); }
 
+    auto wait_negedge(const ::verilator_utils::is_bit_slice auto&& bit,
+                      ::std::size_t edge_to_wait = 1) = delete(EDGE_DETECTOR_DELETE_REASON);
+
     /**
      * @brief 等待双边沿
      *
@@ -531,6 +547,9 @@ export namespace verilator_utils
      */
     [[nodiscard]] auto wait_alledge(const ::verilator_utils::is_bit_slice auto& bit, ::std::size_t edge_to_wait = 1)
     { return ::verilator_utils::detail::wait_edge(bit, ::verilator_utils::edge_enum::both, edge_to_wait); }
+
+    auto wait_alledge(const ::verilator_utils::is_bit_slice auto&& bit,
+                      ::std::size_t edge_to_wait = 1) = delete(EDGE_DETECTOR_DELETE_REASON);
 
     /**
      * @brief 等待到指定评估阶段
@@ -620,6 +639,12 @@ namespace verilator_utils::detail
         };
     }
 
+    export ::verilator_utils::detail::wait_edge_and_eval_stage_awaiter wait_edge_and_eval_stage(
+        const ::verilator_utils::bit_slice<::CData>&& clk,
+        ::std::size_t edge_to_wait,
+        ::verilator_utils::edge_enum edge,
+        ::verilator_utils::eval_scheduler::eval_stage_enum eval_stage) = delete(EDGE_DETECTOR_DELETE_REASON);
+
     /**
      * @brief 等待指定时间
      *
@@ -672,6 +697,13 @@ export namespace verilator_utils
         return ::verilator_utils::detail::wait_edge_and_eval_stage(clk, edge_to_wait, edge, eval_stage);
     }
 
+    ::verilator_utils::detail::wait_edge_and_eval_stage_awaiter
+        wait_verify(const ::verilator_utils::bit_slice<::CData>&& clk,
+                    ::std::size_t edge_to_wait = 1,
+                    ::verilator_utils::edge_enum edge = ::verilator_utils::edge_enum::rising,
+                    ::verilator_utils::eval_scheduler::eval_stage_enum eval_stage =
+                        ::verilator_utils::eval_scheduler::eval_stage_enum::after_dut_eval) = delete(EDGE_DETECTOR_DELETE_REASON);
+
     /**
      * @brief 等待到激励时机
      *
@@ -695,6 +727,13 @@ export namespace verilator_utils
                                      : ::verilator_utils::eval_scheduler::eval_stage_enum::before_dut_eval};
         return ::verilator_utils::detail::wait_edge_and_eval_stage(clk, edge_to_wait, edge, eval_stage.value_or(default_stage));
     }
+
+    ::verilator_utils::detail::wait_edge_and_eval_stage_awaiter
+        wait_stimulate(const ::verilator_utils::bit_slice<::CData>&& clk,
+                       ::std::size_t edge_to_wait = 1,
+                       ::verilator_utils::edge_enum edge = ::verilator_utils::edge_enum::falling,
+                       ::std::optional<::verilator_utils::eval_scheduler::eval_stage_enum> eval_stage = ::std::nullopt) =
+            delete(EDGE_DETECTOR_DELETE_REASON);
 
     /**
      * @brief 等待到验证时机并执行验证回调
@@ -722,6 +761,14 @@ export namespace verilator_utils
         CAPTURE(eval_time);
         verify_callback();
     }
+
+    ::verilator_utils::task<void>
+        verify_at(const ::verilator_utils::bit_slice<::CData>&& env,
+                  ::std::function_ref<void()> verify_callback,
+                  ::std::size_t edge_to_wait = 1,
+                  ::verilator_utils::edge_enum edge = ::verilator_utils::edge_enum::rising,
+                  ::verilator_utils::eval_scheduler::eval_stage_enum eval_stage =
+                      ::verilator_utils::eval_scheduler::eval_stage_enum::after_dut_eval) = delete(EDGE_DETECTOR_DELETE_REASON);
 
     /**
      * @brief 等待到验证时机并执行验证回调
@@ -751,6 +798,14 @@ export namespace verilator_utils
         CAPTURE(eval_time);
         verify_callback();
     }
+
+    ::verilator_utils::task<void>
+        verify_at(const ::verilator_utils::bit_slice<::CData>&& clk,
+                  ::std::function_ref<bool()> event_callback,
+                  ::std::function_ref<void()> verify_callback,
+                  ::verilator_utils::edge_enum edge = ::verilator_utils::edge_enum::rising,
+                  ::verilator_utils::eval_scheduler::eval_stage_enum eval_stage =
+                      ::verilator_utils::eval_scheduler::eval_stage_enum::after_dut_eval) = delete(EDGE_DETECTOR_DELETE_REASON);
 
     /**
      * @brief 生成时钟信号
@@ -804,6 +859,11 @@ export namespace verilator_utils
         co_await ::verilator_utils::wait_stimulate(clk, cycle);
         reset = static_cast<::std::uint64_t>(!active_high);
     }
+
+    ::verilator_utils::task<void> generate_reset(::verilator_utils::bit_slice<::CData>& reset,
+                                                 const ::verilator_utils::bit_slice<::CData>&& clk,
+                                                 ::size_t cycle = 3,
+                                                 bool active_high = true) = delete(EDGE_DETECTOR_DELETE_REASON);
 
     /**
      * @brief 生成异步复位信号，持续duration时间
@@ -926,7 +986,12 @@ export namespace verilator_utils
         { clk_list.emplace_back(::verilator_utils::edge_detector{clk, edge_to_detect}); }
 
         void add_clock(::verilator_utils::bit_slice<::CData>&& clk,
-                       ::verilator_utils::edge_enum edge_to_detect = ::verilator_utils::edge_enum::rising) = delete;
+                       ::verilator_utils::edge_enum edge_to_detect = ::verilator_utils::edge_enum::rising) =
+            delete(EDGE_DETECTOR_DELETE_REASON);
+
+        void add_clock(const ::verilator_utils::bit_slice<::CData>&& clk,
+                       ::verilator_utils::edge_enum edge_to_detect = ::verilator_utils::edge_enum::rising) =
+            delete(EDGE_DETECTOR_DELETE_REASON);
 
         /**
          * @brief 等待某个边沿触发
