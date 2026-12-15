@@ -116,6 +116,60 @@ namespace
         const auto end{message.find("\nStack trace"sv, begin)};
         return ::std::string_view{message}.substr(begin, end == ::std::string::npos ? ::std::string::npos : end - begin);
     }
+
+    using edge_slice_t = ::verilator_utils::bit_slice<::CData>;
+
+    template <typename slice_t>
+    concept accepts_edge_detector = requires(slice_t&& slice) {
+        ::verilator_utils::edge_detector{::std::forward<slice_t>(slice), ::verilator_utils::edge_enum::rising};
+    };
+
+    template <typename slice_t>
+    concept accepts_wait_edge = requires(slice_t&& slice) {
+        ::verilator_utils::detail::wait_edge(::std::forward<slice_t>(slice), ::verilator_utils::edge_enum::rising);
+    };
+
+    template <typename slice_t>
+    concept accepts_wait_posedge = requires(slice_t&& slice) { ::verilator_utils::wait_posedge(::std::forward<slice_t>(slice)); };
+
+    template <typename slice_t>
+    concept accepts_wait_negedge = requires(slice_t&& slice) { ::verilator_utils::wait_negedge(::std::forward<slice_t>(slice)); };
+
+    template <typename slice_t>
+    concept accepts_wait_alledge = requires(slice_t&& slice) { ::verilator_utils::wait_alledge(::std::forward<slice_t>(slice)); };
+
+    template <typename slice_t>
+    concept accepts_wait_edge_and_eval_stage = requires(slice_t&& slice) {
+        ::verilator_utils::detail::wait_edge_and_eval_stage(::std::forward<slice_t>(slice),
+                                                            1zu,
+                                                            ::verilator_utils::edge_enum::rising,
+                                                            ::verilator_utils::eval_scheduler::eval_stage_enum::after_dut_eval);
+    };
+
+    template <typename slice_t>
+    concept accepts_wait_verify = requires(slice_t&& slice) { ::verilator_utils::wait_verify(::std::forward<slice_t>(slice)); };
+
+    template <typename slice_t>
+    concept accepts_wait_stimulate =
+        requires(slice_t&& slice) { ::verilator_utils::wait_stimulate(::std::forward<slice_t>(slice)); };
+
+    template <typename slice_t>
+    concept accepts_verify_at =
+        requires(slice_t&& slice) { ::verilator_utils::verify_at(::std::forward<slice_t>(slice), [] {}); };
+
+    template <typename slice_t>
+    concept accepts_verify_at_with_event_callback =
+        requires(slice_t&& slice) { ::verilator_utils::verify_at(::std::forward<slice_t>(slice), [] { return true; }, [] {}); };
+
+    template <typename reset_t, typename clk_t>
+    concept accepts_generate_reset = requires(reset_t&& reset, clk_t&& clk) {
+        ::verilator_utils::generate_reset(::std::forward<reset_t>(reset), ::std::forward<clk_t>(clk));
+    };
+
+    template <typename slice_t>
+    concept accepts_add_clock = requires(::verilator_utils::select_clock& selector, slice_t&& slice) {
+        selector.add_clock(::std::forward<slice_t>(slice));
+    };
 }  // namespace
 
 TEST_SUITE("verilator_utils/task")
@@ -160,6 +214,50 @@ TEST_SUITE("verilator_utils/task")
         CHECK_FALSE(detector());
         signal.value = 0u;
         CHECK(detector());
+    }
+
+    TEST_CASE("edge detector helpers accept lvalue slices and reject rvalue slices")
+    {
+        // 边沿检测器通过指针持有信号切片，传入右值切片会留下悬垂指针；
+        // 若缺失删除的右值重载，下面的右值检查会因const&版本可绑定而失败
+        static_assert(accepts_edge_detector<edge_slice_t&>);
+        static_assert(accepts_edge_detector<const edge_slice_t&>);
+        static_assert(!accepts_edge_detector<edge_slice_t>);
+        static_assert(!accepts_edge_detector<const edge_slice_t>);
+
+        static_assert(accepts_wait_edge<edge_slice_t&>);
+        static_assert(!accepts_wait_edge<edge_slice_t>);
+
+        static_assert(accepts_wait_posedge<edge_slice_t&>);
+        static_assert(!accepts_wait_posedge<edge_slice_t>);
+
+        static_assert(accepts_wait_negedge<edge_slice_t&>);
+        static_assert(!accepts_wait_negedge<edge_slice_t>);
+
+        static_assert(accepts_wait_alledge<edge_slice_t&>);
+        static_assert(!accepts_wait_alledge<edge_slice_t>);
+
+        static_assert(accepts_wait_edge_and_eval_stage<edge_slice_t&>);
+        static_assert(!accepts_wait_edge_and_eval_stage<edge_slice_t>);
+
+        static_assert(accepts_wait_verify<edge_slice_t&>);
+        static_assert(!accepts_wait_verify<edge_slice_t>);
+
+        static_assert(accepts_wait_stimulate<edge_slice_t&>);
+        static_assert(!accepts_wait_stimulate<edge_slice_t>);
+
+        static_assert(accepts_verify_at<edge_slice_t&>);
+        static_assert(!accepts_verify_at<edge_slice_t>);
+
+        static_assert(accepts_verify_at_with_event_callback<edge_slice_t&>);
+        static_assert(!accepts_verify_at_with_event_callback<edge_slice_t>);
+
+        static_assert(accepts_generate_reset<edge_slice_t&, edge_slice_t&>);
+        static_assert(!accepts_generate_reset<edge_slice_t&, edge_slice_t>);
+
+        static_assert(accepts_add_clock<edge_slice_t&>);
+        static_assert(!accepts_add_clock<edge_slice_t>);
+        static_assert(!accepts_add_clock<const edge_slice_t>);
     }
 
     TEST_CASE("wait_stimulate waits for the requested falling edges")
