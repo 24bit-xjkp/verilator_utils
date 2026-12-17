@@ -26,6 +26,26 @@ namespace
     /// 不使用波形记录、且未启用覆盖率支持的DUT上下文类型
     using no_coverage_context = ::verilator_utils::dut_context<stats_dut, void, false>;
 
+    /**
+     * @brief 记录构造时上下文随机复位模式的桩DUT
+     *
+     * Verilator生成的模型会在构造时读取上下文的randReset来初始化未初始化信号，
+     * 因此这里记录模型构造时观察到的取值，以校验dut_context设置rand_reset的时机
+     */
+    struct rand_reset_probe_dut : ::fake_dut
+    {
+        int observed_rand_reset{};
+
+        explicit rand_reset_probe_dut(::VerilatedContext* context, const char* /* unused */) :
+            ::fake_dut{*context}, observed_rand_reset{context->randReset()}
+        { context->addModel(this); }
+
+        void final() {}
+    };
+
+    /// 记录构造时上下文随机复位模式的DUT上下文类型
+    using rand_reset_probe_context = ::verilator_utils::dut_context<rand_reset_probe_dut, void>;
+
     /// 速度字符串中单位后缀相对秒的十进制指数
     constexpr ::std::array speed_unit_table{
         ::std::tuple{"s"sv,  0  },
@@ -370,6 +390,60 @@ TEST_SUITE("verilator_utils/context")
 
         CHECK_EQ(first, second);
         CHECK_EQ(first, static_cast<::std::size_t>(ctx.context().randSeed()));
+    }
+
+    // --- 随机复位模式 (rand_reset) ---
+
+    TEST_CASE("rand reset option is applied to the context before the DUT is constructed")
+    {
+        constexpr static ::std::array modes{0, 1, 2};
+
+        for(const auto mode: modes)
+        {
+            CAPTURE(mode);
+            rand_reset_probe_context ctx{
+                {.rand_reset = mode, .argc = 0, .argv = nullptr}
+            };
+
+            CHECK_EQ(ctx.context().randReset(), mode);
+            CHECK_EQ(ctx.dut().observed_rand_reset, mode);
+        }
+    }
+
+    TEST_CASE("rand reset defaults to zero initialization")
+    {
+        stats_context ctx{
+            {.argc = 0, .argv = nullptr}
+        };
+
+        CHECK_EQ(ctx.context().randReset(), 0);
+    }
+
+    TEST_CASE("out-of-range rand reset option is rejected")
+    {
+        constexpr static ::std::array invalid_values{-1, 3};
+
+        for(const auto value: invalid_values)
+        {
+            CAPTURE(value);
+            const ::verilator_utils::dut_context_option option{.rand_reset = value, .argc = 0, .argv = nullptr};
+            CHECK_THROWS_WITH_AS((stats_context{option}),
+                                 ::doctest::Contains{"合法的rand_reset取值为0~2"},
+                                 ::verilator_utils::assertion_error);
+        }
+    }
+
+    TEST_CASE("command line rand reset option overrides the context option")
+    {
+        ::std::string program{"unit_test_context"};
+        ::std::string reset_option{"+verilator+rand+reset+1"};
+        ::std::array<char*, 2> argv{program.data(), reset_option.data()};
+
+        stats_context ctx{
+            {.rand_reset = 0, .argc = 2, .argv = argv.data()}
+        };
+
+        CHECK_EQ(ctx.context().randReset(), 1);
     }
 
     TEST_CASE("coverage data file is written when the simulation has started")
