@@ -57,8 +57,6 @@ namespace verilator_utils::detail
         }
 
         tracer_t* get() const noexcept { return tracer.get(); }
-
-        void dump(::std::uint64_t time) { tracer->dump(time); }
     };
 
     template <>
@@ -160,15 +158,15 @@ export namespace verilator_utils
             }
         };
 
-        ::std::optional<::doctest::detail::ContextScope<log_random_seed>> random_seed_logger{};
+        ::std::unique_ptr<::doctest::detail::ContextScope<log_random_seed>> random_seed_logger{};
 
         /**
          * @brief 将波形记录到跟踪文件中
          *
          */
-        void do_trace()
+        static void do_trace(tracer_t* tracer, ::VerilatedContext* context)
             requires (use_tracer)
-        { tracer_.dump(context_->time()); }
+        { tracer->dump(context->time()); }
 
     public:
         /// 是否启用覆盖率支持
@@ -216,12 +214,12 @@ export namespace verilator_utils
 
         dut_context(const dut_context&) = delete;
         dut_context& operator= (const dut_context&) = delete;
-        // random_seed_logger 注册到 doctest 的上下文作用域栈中，移动会破坏其LIFO要求，因此禁止移动
-        dut_context(dut_context&&) noexcept = delete;
+        dut_context(dut_context&&) noexcept = default;
         dut_context& operator= (dut_context&&) noexcept = delete;
 
         ~dut_context() noexcept
         {
+            if(dut_ == nullptr) { return; }
             dut_->final();
             if constexpr(coverage_support)
             {
@@ -250,8 +248,9 @@ export namespace verilator_utils
             if constexpr(use_tracer)
             {
                 tracer_.open(base_name_);
-                do_trace();
-                scheduler_->register_eval_end_callback([this] { do_trace(); });
+                do_trace(tracer_.get(), context_.get());
+                scheduler_->register_eval_end_callback(
+                    [tracer = tracer_.get(), context = context_.get()] { do_trace(tracer, context); });
             }
         }
 
@@ -313,9 +312,10 @@ export namespace verilator_utils
          */
         ::std::size_t seed() noexcept
         {
-            if(!random_seed_logger.has_value())
+            if(random_seed_logger == nullptr)
             {
-                random_seed_logger.emplace(::doctest::detail::MakeContextScope(log_random_seed{context_.get()}));
+                random_seed_logger = ::std::make_unique<::doctest::detail::ContextScope<log_random_seed>>(
+                    ::doctest::detail::MakeContextScope(log_random_seed{context_.get()}));
             }
             return static_cast<::std::size_t>(context_->randSeed());
         }
