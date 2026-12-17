@@ -19,14 +19,18 @@ namespace
         explicit port_t(dut_t& dut) : clk{dut.clk}, rst{dut.rst}, out{dut.out, 16} {}
     };
 
-    dut_context_option get_option(int rand_reset)
+    auto get_context(int rand_reset)
     {
-        return dut_context_option{.coverage = true,
-                                  .time_precision = verilator_time_unit::ns,
-                                  .rand_reset = rand_reset,
-                                  // 排除命令行选项的影响
-                                  .argc = 0,
-                                  .argv = nullptr};
+        dut_context_t ctx{
+            {.coverage = true,
+             .time_precision = verilator_time_unit::ns,
+             .rand_reset = rand_reset,
+             // 排除命令行选项的影响
+             .argc = 0,
+             .argv = nullptr}
+        };
+        const port_t port{ctx.dut()};
+        return std::pair{std::move(ctx), port};
     }
 
     constexpr auto all_zeros{0zu};
@@ -52,22 +56,19 @@ TEST_SUITE("rand_reset")
 {
     TEST_CASE("zero_reset")
     {
-        dut_context_t ctx{get_option(0)};
-        port_t port{ctx.dut()};
+        auto [ctx, port]{get_context(0)};
         do_check(ctx, port, [&] { CHECK_EQ(port.out, all_zeros); });
     }
 
     TEST_CASE("one_reset")
     {
-        dut_context_t ctx{get_option(1)};
-        port_t port{ctx.dut()};
+        auto [ctx, port]{get_context(1)};
         do_check(ctx, port, [&] { CHECK_EQ(port.out, all_ones); });
     }
 
     TEST_CASE("rand_reset")
     {
-        dut_context_t ctx{get_option(2)};
-        port_t port{ctx.dut()};
+        auto [ctx, port]{get_context(2)};
         do_check(ctx, port, [&] {
             CHECK_NE(port.out, all_zeros);
             CHECK_NE(port.out, all_ones);
