@@ -46,6 +46,26 @@ namespace
     /// 记录构造时上下文随机复位模式的DUT上下文类型
     using rand_reset_probe_context = ::verilator_utils::dut_context<rand_reset_probe_dut, void>;
 
+    /**
+     * @brief 记录构造时上下文安静模式的桩DUT
+     *
+     * Verilator生成的模型会在构造时调用addModel，而addModel会根据上下文的quiet状态决定是否启动计时，
+     * 因此这里记录模型构造时观察到的取值，以校验dut_context设置quiet的时机
+     */
+    struct quiet_probe_dut : ::fake_dut
+    {
+        bool observed_quiet{};
+
+        explicit quiet_probe_dut(::VerilatedContext* context, const char* /* unused */) :
+            ::fake_dut{*context}, observed_quiet{context->quiet()}
+        { context->addModel(this); }
+
+        void final() {}
+    };
+
+    /// 记录构造时上下文安静模式的DUT上下文类型
+    using quiet_probe_context = ::verilator_utils::dut_context<quiet_probe_dut, void>;
+
     /// 速度字符串中单位后缀相对秒的十进制指数
     constexpr ::std::array speed_unit_table{
         ::std::tuple{"s"sv,  0  },
@@ -512,6 +532,119 @@ TEST_SUITE("verilator_utils/context")
             {.rand_reset = ::verilator_utils::dut_context_option::rand_reset_enum::zero_reset, .argc = 2, .argv = argv.data()}
         };
         CHECK_EQ(ctx.context().randReset(), 1);
+    }
+
+    // --- 安静模式 (quiet) ---
+
+    TEST_CASE("quiet mode defaults to disabled")
+    {
+        stats_context ctx{
+            {.argc = 0, .argv = nullptr}
+        };
+
+        CHECK_FALSE(ctx.quiet());
+        CHECK_FALSE(ctx.context().quiet());
+    }
+
+    TEST_CASE("quiet option is applied to the context before the DUT is constructed")
+    {
+        quiet_probe_context ctx{
+            {.quiet = true, .argc = 0, .argv = nullptr}
+        };
+
+        CHECK(ctx.quiet());
+        CHECK(ctx.context().quiet());
+        CHECK(ctx.dut().observed_quiet);
+    }
+
+    TEST_CASE("command line quiet option overrides the context option")
+    {
+        ::std::array argv{"unit_test_context", "+verilator+quiet"};
+        stats_context ctx{
+            {.quiet = false, .argc = 2, .argv = argv.data()}
+        };
+
+        CHECK(ctx.quiet());
+        CHECK(ctx.context().quiet());
+    }
+
+    TEST_CASE("quiet mode can be toggled after construction")
+    {
+        stats_context ctx{
+            {.argc = 0, .argv = nullptr}
+        };
+
+        ctx.set_quiet(true);
+        CHECK(ctx.quiet());
+        CHECK(ctx.context().quiet());
+
+        ctx.set_quiet(false);
+        CHECK_FALSE(ctx.quiet());
+        CHECK_FALSE(ctx.context().quiet());
+    }
+
+    TEST_CASE("quiet stats report unavailable timing fields as NaN")
+    {
+        stats_fixture fixture{{.quiet = true}};
+        const auto stats{fixture.advance(1_ns)};
+
+        CHECK_EQ(stats.simtime, 1.0);
+        CHECK_EQ(stats.simtime_str, "1ns"sv);
+        CHECK(::std::isnan(stats.walltime));
+        CHECK(::std::isnan(stats.cputime));
+        CHECK(::std::isnan(stats.speed));
+        CHECK_EQ(stats.speed_str, "不可用"sv);
+        CHECK_EQ(stats.threads, 1zu);
+        CHECK_GT(stats.memory_peak, 0.0);
+    }
+
+    TEST_CASE("quiet stats formatter prints unavailable timing fields")
+    {
+        stats_fixture fixture{{.quiet = true}};
+        const auto stats{fixture.advance(250_ns)};
+        const auto text{::std::format("{}", stats)};
+
+        CHECK(text.starts_with(::std::format("- 仿真器: {}\n", stats.stimulator)));
+        CHECK(text.contains("- 仿真时间: 250ns 挂钟时间: 不可用 仿真速度: 不可用\n"sv));
+        CHECK(text.ends_with(
+            ::std::format("- CPU时间: 不可用 并发线程数: {} 内存峰值: {:.3f}MB", stats.threads, stats.memory_peak)));
+        CHECK_EQ(static_cast<::std::size_t>(::std::ranges::count(text, '\n')), 2zu);
+    }
+
+    TEST_CASE("timing stays unavailable when quiet mode is disabled after quiet construction")
+    {
+        // 安静构造时模型不会启动计时器，之后关闭安静模式也无法补启动
+        stats_fixture fixture{{.quiet = true}};
+        fixture.ctx.set_quiet(false);
+        REQUIRE_FALSE(fixture.ctx.quiet());
+
+        const auto stats{fixture.advance(1_ns)};
+
+        CHECK(::std::isnan(stats.walltime));
+        CHECK(::std::isnan(stats.cputime));
+        CHECK(::std::isnan(stats.speed));
+        CHECK_EQ(stats.speed_str, "不可用"sv);
+    }
+
+    TEST_CASE("timing becomes unavailable while quiet mode is enabled after construction")
+    {
+        stats_fixture fixture{};
+        const auto before{fixture.advance(1_ns)};
+        REQUIRE_FALSE(::std::isnan(before.walltime));
+        REQUIRE_FALSE(::std::isnan(before.cputime));
+
+        fixture.ctx.set_quiet(true);
+        const auto during{fixture.ctx.stats()};
+        CHECK(::std::isnan(during.walltime));
+        CHECK(::std::isnan(during.cputime));
+        CHECK(::std::isnan(during.speed));
+        CHECK_EQ(during.speed_str, "不可用"sv);
+
+        fixture.ctx.set_quiet(false);
+        const auto after{fixture.ctx.stats()};
+        CHECK_FALSE(::std::isnan(after.walltime));
+        CHECK_FALSE(::std::isnan(after.cputime));
+        CHECK_FALSE(::std::isnan(after.speed));
     }
 
     TEST_CASE("coverage data file is written when the simulation has started")
