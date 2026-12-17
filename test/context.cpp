@@ -353,16 +353,17 @@ TEST_SUITE("verilator_utils/context")
         CHECK_EQ(::std::string{converted.c_str()}, ::std::format("\n{}", stats));
     }
 
-    TEST_CASE("random seed is logged to the test framework when the scope unwinds with an exception")
+    TEST_CASE("random seed is logged to the test framework when the constructed context unwinds with an exception")
     {
         const auto stringified_before{::doctest::IReporter::get_num_stringified_contexts()};
         bool exception_propagated{};
+        ::std::size_t expected_seed{};
 
         try
         {
             stats_context ctx{};
-            // seed()把记录随机种子的上下文作用域注册到doctest
-            static_cast<void>(ctx.seed());
+            // 构造dut_context即把记录随机种子的上下文作用域注册到doctest，无需调用seed()
+            expected_seed = static_cast<::std::size_t>(ctx.context().randSeed());
             throw ::std::runtime_error{"模拟断言失败时的栈展开"};
         }
         catch(const ::std::runtime_error&)
@@ -377,19 +378,26 @@ TEST_SUITE("verilator_utils/context")
         const auto* contexts{::doctest::IReporter::get_stringified_contexts()};
         REQUIRE_NE(contexts, nullptr);
         const ::std::span<const ::doctest::String> logged{contexts, static_cast<::std::size_t>(stringified_after)};
-        CHECK(::std::string_view{logged.back().c_str()}.starts_with("random_seed := "sv));
+        CHECK_EQ(::std::string_view{logged.back().c_str()}, ::std::format("verilator_random_seed := {}", expected_seed));
     }
 
-    TEST_CASE("random seed accessor reuses the logged context scope")
+    TEST_CASE("random seed accessor returns the context seed without registering additional scopes")
     {
-        stats_context ctx{};
+        const auto active_before{::doctest::IReporter::get_num_active_contexts()};
 
-        // 首次访问注册记录随机种子的上下文作用域，后续访问直接复用
+        stats_context ctx{};
+        const auto active_after_construction{::doctest::IReporter::get_num_active_contexts()};
+
+        // 访问随机种子不会重复注册记录随机种子的上下文作用域
         const auto first{ctx.seed()};
         const auto second{ctx.seed()};
+        const auto active_after_access{::doctest::IReporter::get_num_active_contexts()};
+        const auto expected{static_cast<::std::size_t>(ctx.context().randSeed())};
 
+        CHECK_EQ(active_after_construction, active_before + 1);
+        CHECK_EQ(active_after_access, active_after_construction);
         CHECK_EQ(first, second);
-        CHECK_EQ(first, static_cast<::std::size_t>(ctx.context().randSeed()));
+        CHECK_EQ(first, expected);
     }
 
     // --- 移动语义 ---
@@ -445,12 +453,12 @@ TEST_SUITE("verilator_utils/context")
     {
         const auto stringified_before{::doctest::IReporter::get_num_stringified_contexts()};
         bool exception_propagated{};
+        ::std::size_t expected_seed{};
 
         try
         {
             stats_context original{};
-            // seed()把记录随机种子的上下文作用域注册到doctest
-            static_cast<void>(original.seed());
+            expected_seed = original.seed();
             const stats_context moved{::std::move(original)};
             throw ::std::runtime_error{"模拟移动后断言失败时的栈展开"};
         }
@@ -466,7 +474,7 @@ TEST_SUITE("verilator_utils/context")
         const auto* contexts{::doctest::IReporter::get_stringified_contexts()};
         REQUIRE_NE(contexts, nullptr);
         const ::std::span<const ::doctest::String> logged{contexts, static_cast<::std::size_t>(stringified_after)};
-        CHECK(::std::string_view{logged.back().c_str()}.starts_with("random_seed := "sv));
+        CHECK_EQ(::std::string_view{logged.back().c_str()}, ::std::format("verilator_random_seed := {}", expected_seed));
     }
 
     // --- 随机复位模式 (rand_reset) ---

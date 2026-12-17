@@ -154,11 +154,12 @@ export namespace verilator_utils
                                                               location.line(),
                                                               ::doctest::assertType::is_warn};
                 msg_builder.m_stream = stream;
-                msg_builder* ::std::format("random_seed := {}"sv, static_cast<::std::size_t>(context->randSeed()));
+                msg_builder* ::std::format("verilator_random_seed := {}"sv, static_cast<::std::size_t>(context->randSeed()));
             }
         };
 
-        ::std::unique_ptr<::doctest::detail::ContextScope<log_random_seed>> random_seed_logger{};
+        using log_random_seed_context_t = ::doctest::detail::ContextScope<log_random_seed>;
+        ::std::unique_ptr<log_random_seed_context_t> random_seed_logger{};
 
         /**
          * @brief 将波形记录到跟踪文件中
@@ -209,6 +210,9 @@ export namespace verilator_utils
             {
                 ::verilator_utils::check{}(!coverage_, "未启用覆盖率支持，设置coverage_support以启用该功能"sv);
             }
+
+            random_seed_logger = ::std::make_unique<log_random_seed_context_t>(
+                ::doctest::detail::MakeContextScope(log_random_seed{context_.get()}));
             // NOLINTEND(cppcoreguidelines-prefer-member-initializer)
         }
 
@@ -310,15 +314,7 @@ export namespace verilator_utils
          *
          * @return 随机种子
          */
-        ::std::size_t seed() noexcept
-        {
-            if(random_seed_logger == nullptr)
-            {
-                random_seed_logger = ::std::make_unique<::doctest::detail::ContextScope<log_random_seed>>(
-                    ::doctest::detail::MakeContextScope(log_random_seed{context_.get()}));
-            }
-            return static_cast<::std::size_t>(context_->randSeed());
-        }
+        ::std::size_t seed() noexcept { return static_cast<::std::size_t>(context_->randSeed()); }
 
         /**
          * @brief 获取当前可执行文件所在路径
