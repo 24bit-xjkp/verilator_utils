@@ -62,6 +62,7 @@ xmake 目标、选项与命令细节由 `.agents/skills/` 下的 `xmake-*` skill
 ### 字符串格式化与 string_view 字面量
 
 - 所有格式串与断言消息都使用 `"..."sv`；逐个检查 `::std::format`/`::std::format_to` 调用与 `check{}` 消息，缺少 `sv` 后缀会实体化临时对象，破坏该约定。
+- 测试中引用位于全局命名空间的符号必须使用 `::` 前缀（`::scheduler_fixture`、`::std`、`::npy`、`::verilator_utils`、`::CData`、`::unit_test_rtl_<name>_verilator` 等）；字符串字面量优先使用 `"..."sv`（需要 `::std::string` 时写 `::std::string{"..."sv}`），仅 doctest 测试名/`Contains`/异常断言文本、`static_assert` 消息、`const char*` 接口与 `argv` 等确需 C 字符串的上下文保留裸字面量。
 - 每个模块接口文件用一处 TU-local 的 `namespace { using namespace ::std::string_view_literals; }` 启用字面量运算符，位置在模块声明与导入之后。由于 using 指令使被提名名字出现在同时包含该指令与 `::std::string_view_literals` 的最近外围命名空间（即模块的全局作用域），`"..."sv` 在整个 TU 中可用——包括类作用域成员初始化器与嵌套命名空间中的特化。该指令位于匿名命名空间内，且 using 指令不会跨越模块导入，因此保持 TU-local，绝不导出给导入方。不要再写逐函数的 `using namespace ::std::string_view_literals;`。
 - 内部格式化辅助函数的消息参数保持 `::std::string_view`，仅在 API 要求实体化时（如 `::std::format_error`）用 `::std::string{message}` 转换。
 - 格式化结果传给 C 风格 API（如 `tracer->open`）时，用 `sv` 字面量格式化并传临时对象的 `.data()`。
@@ -208,5 +209,6 @@ TEST_SUITE("edge_detector")
 - 手写 RTL 测试证明了采样、复位、延迟、join 与结束语义。
 - 生成的测试有独立核实的期望值，且没有明显的复制粘贴覆盖缺口。
 - 格式串与断言消息使用 `"..."sv`，并由每个接口文件顶部那一处 `namespace { using namespace ::std::string_view_literals; }` 启用。
+- 测试中的全局命名空间符号使用 `::` 前缀，可接受 `string_view` 的字符串字面量使用 `"..."sv`（确需 C 字符串的接口除外）。
 - 命名空间作用域的 `using namespace` 只出现在内部文件（测试）或两种获准的接口文件写法中。
 - finding 具体、有优先级、指向被改动代码，且不含纯风格噪音。

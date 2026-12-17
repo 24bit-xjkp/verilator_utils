@@ -218,11 +218,12 @@ CHECK_THROWS_WITH_AS_MESSAGE((::verilator_utils::approx<::std::int64_t>{-1z, 0.5
 
 ## 项目风格
 
-- 全局名字使用 `::` 前缀（`::std::size_t`、`::verilator_utils::eval_scheduler`、`::CData`）。
+- 使用位于全局命名空间中的符号时必须使用 `::` 前缀：`scheduler_fixture fixture{};` 应写为 `::scheduler_fixture fixture{};`；`std`、`npy`、`verilator_utils`、`CData`、生成的模型类型等同样写作 `::std::size_t`、`::npy::npzfilereader`、`::verilator_utils::eval_scheduler`、`::CData`、`::unit_test_rtl_<name>_verilator`（测试支持模块自身定义与成员声明内部除外）。
 - 导入使用 C++ 模块（`import unit_test;`、`import verilator_utils.full;`）。
 - 局部常量优先花括号初始化：`auto scheduler{fixture.make_scheduler()};`；`static constexpr` 数据用 `::std::array` + 结构化绑定驱动表驱动测试。
 - 时间使用字面量：`1_ns`、`5_ps`、`2.5_ns`（`::verilator_utils::literals` 已由 `unit_test` 再导出）。
-- 比较或格式化字符串用 string_view：`CHECK_EQ(scheduler.time_in_string(), "0ns"sv)`、`CHECK_EQ(::std::format("{}"sv, value), "[10, 20]"sv)`。
+- 字符串字面量优先使用 `::std::string_view` 字面量（`"..."sv`）：`::std::filesystem::temp_directory_path() / "verilator_utils_context_coverage.dat"` 应写为 `::std::filesystem::temp_directory_path() / "verilator_utils_context_coverage.dat"sv`；格式串、比较或断言期望值、`contains`/`starts_with`/`ends_with` 参数、路径片段、诊断消息与接收 `string_view` 的辅助函数实参同样处理，例如 `CHECK_EQ(scheduler.time_in_string(), "0ns"sv)`、`CHECK_EQ(::std::format("{}"sv, value), "[10, 20]"sv)`。
+- 需要拥有所有权的 `::std::string` 时用 `::std::string{"..."sv}` 构造；只有确实要求 C 字符串的接口保留裸字面量，例如 doctest 的 `TEST_CASE`/`TEST_SUITE` 名称、`::doctest::Contains` 与 `CHECK_THROWS_WITH_AS` 的文本参数、`static_assert` 消息、`const char*` 返回值或参数以及 `argv` 数组。
 
 ## 边界用例清单
 
