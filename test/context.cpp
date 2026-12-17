@@ -392,6 +392,83 @@ TEST_SUITE("verilator_utils/context")
         CHECK_EQ(first, static_cast<::std::size_t>(ctx.context().randSeed()));
     }
 
+    // --- 移动语义 ---
+
+    TEST_CASE("dut_context is move constructible but neither copyable nor move assignable")
+    {
+        static_assert(::std::is_move_constructible_v<stats_context>);
+        static_assert(::std::is_nothrow_move_constructible_v<stats_context>);
+        static_assert(!::std::is_copy_constructible_v<stats_context>);
+        static_assert(!::std::is_copy_assignable_v<stats_context>);
+        static_assert(!::std::is_move_assignable_v<stats_context>);
+    }
+
+    TEST_CASE("moving a started context preserves the simulation state after the source is destroyed")
+    {
+        const auto wait_task{[](::verilator_utils::femtosecond_t duration) -> ::verilator_utils::task<void> {
+            co_await ::verilator_utils::wait_time(duration);
+        }};
+
+        const ::VerilatedContext* context_address{};
+        const stats_dut* dut_address{};
+        const ::verilator_utils::eval_scheduler* scheduler_address{};
+        ::std::unique_ptr<stats_context> moved{};
+        {
+            stats_context original{
+                {.argc = 0, .argv = nullptr}
+            };
+            original.add_task(wait_task(1_ns));
+            original.initial_eval();
+            while(!original.scheduler().empty() && !original.scheduler().is_finish()) { original.loop_once(); }
+            REQUIRE_EQ(original.stats().simtime_str, "1ns"sv);
+
+            context_address = &original.context();
+            dut_address = &original.dut();
+            scheduler_address = &original.scheduler();
+            moved = ::std::make_unique<stats_context>(::std::move(original));
+        }
+
+        // moved-from对象已析构，堆上的上下文、DUT与调度器仍归moved所有
+        REQUIRE(moved != nullptr);
+        CHECK_EQ(&moved->context(), context_address);
+        CHECK_EQ(&moved->dut(), dut_address);
+        CHECK_EQ(&moved->scheduler(), scheduler_address);
+        CHECK_EQ(moved->stats().simtime_str, "1ns"sv);
+
+        // 已进入评估循环的上下文移动后仍可继续推进仿真
+        moved->add_task(wait_task(1_ns));
+        while(!moved->scheduler().empty() && !moved->scheduler().is_finish()) { moved->loop_once(); }
+        CHECK_EQ(moved->stats().simtime_str, "2ns"sv);
+    }
+
+    TEST_CASE("random seed logger survives moving the context")
+    {
+        const auto stringified_before{::doctest::IReporter::get_num_stringified_contexts()};
+        bool exception_propagated{};
+
+        try
+        {
+            stats_context original{};
+            // seed()把记录随机种子的上下文作用域注册到doctest
+            static_cast<void>(original.seed());
+            const stats_context moved{::std::move(original)};
+            throw ::std::runtime_error{"模拟移动后断言失败时的栈展开"};
+        }
+        catch(const ::std::runtime_error&)
+        {
+            exception_propagated = true;
+        }
+
+        CHECK(exception_propagated);
+        // 移动只转移logger所有权，栈展开时仍格式化一次随机种子
+        const auto stringified_after{::doctest::IReporter::get_num_stringified_contexts()};
+        REQUIRE_EQ(stringified_after, stringified_before + 1);
+        const auto* contexts{::doctest::IReporter::get_stringified_contexts()};
+        REQUIRE_NE(contexts, nullptr);
+        const ::std::span<const ::doctest::String> logged{contexts, static_cast<::std::size_t>(stringified_after)};
+        CHECK(::std::string_view{logged.back().c_str()}.starts_with("random_seed := "sv));
+    }
+
     // --- 随机复位模式 (rand_reset) ---
 
     TEST_CASE("rand reset option is applied to the context before the DUT is constructed")
