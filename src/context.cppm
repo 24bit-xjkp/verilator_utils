@@ -96,6 +96,8 @@ export namespace verilator_utils
         }
         /// 未初始化信号的初始化方式
         rand_reset{rand_reset_enum::zero_reset};
+        /// 是否处于安静模式，即禁用统计信息打印
+        bool quiet{};
         /// 命令行参数数量，默认为传递给程序的命令行参数数量，不进行过滤
         ::std::optional<int> argc{};
         /// 命令行参数数组，默认为传递给程序的命令行参数数组，不进行过滤
@@ -118,11 +120,11 @@ export namespace verilator_utils
         ::std::size_t threads;
         /// 仿真时间，单位为dut时间单位
         double simtime;
-        /// 墙钟时间，以秒为单位
+        /// 墙钟时间，以秒为单位，为NaN表示不可用
         double walltime;
-        /// cpu时间，以秒为单位
+        /// cpu时间，以秒为单位，为NaN表示不可用
         double cputime;
-        /// 仿真速度，单位为dut时间单位/s
+        /// 仿真速度，单位为dut时间单位/s，为NaN表示不可用
         double speed;
         /// 峰值内存，单位为MB
         double memory_peak;
@@ -195,6 +197,7 @@ export namespace verilator_utils
             auto&& current_test{*::doctest::getContextOptions()->currentTest};
             context_ = ::std::make_unique<::VerilatedContext>();
             context_->randReset(::std::to_underlying(option.rand_reset));
+            context_->quiet(option.quiet);
             context_->commandArgs(option.argc.value_or(::verilator_utils::detail::dut_context_default_args::args.size()),
                                   option.argv.value_or(::verilator_utils::detail::dut_context_default_args::args.data()));
             dut_ = ::std::make_unique<dut_t>(context_.get(),
@@ -352,6 +355,20 @@ export namespace verilator_utils
         { coverage_ = enable_coverage; }
 
         /**
+         * @brief 判断当前上下文是否处于安静模式
+         *
+         * @return 是否处于安静模式
+         */
+        [[nodiscard]] bool quiet() const noexcept { return context_->quiet(); }
+
+        /**
+         * @brief 设置当前上下文的安静模式
+         *
+         * @param quiet 安静模式是否启用
+         */
+        void set_quiet(bool quiet) noexcept { context_->quiet(quiet); }
+
+        /**
          * @brief 执行初始化循环，然后执行调度器循环直到调度器队列为空或者仿真结束，如果启用波形记录器，则记录波形
          *
          * @param max_eval_time 最大仿真时长，为0表示无限制
@@ -382,8 +399,23 @@ export namespace verilator_utils
             auto simtime{scheduler_->time_in_time_unit()};
             // 时间单位的指数，e.g. fs -> -15
             auto time_unit{context_->timeunit()};
-            auto walltime{context_->statWallTimeSinceStart()};
-            auto speed{simtime / walltime};
+            constexpr static auto qnan{::std::numeric_limits<double>::quiet_NaN()};
+            const bool quiet_mode{quiet()};
+            double walltime{qnan};
+            double cputime{qnan};
+            double speed{qnan};
+            if(!quiet_mode)
+            {
+                const double measured_walltime{context_->statWallTimeSinceStart()};
+                // 模型在安静模式下构造时Verilator不会启动计时，之后关闭安静模式计时也不会补启动
+                if(measured_walltime != 0.0)
+                {
+                    walltime = measured_walltime;
+                    cputime = context_->statCpuTimeSinceStart();
+                    speed = simtime / walltime;
+                }
+            }
+            const bool timing_available{!::std::isnan(walltime)};
             ::std::uint64_t memory_peak{};
             ::std::uint64_t memory_current{};
             ::VlOs::memUsageBytes(memory_peak, memory_current);
@@ -391,30 +423,34 @@ export namespace verilator_utils
             auto scaled_speed{speed};
             // 对齐到IEEE标准
             auto scaled_time_unit{(time_unit - 2) / 3 * 3};
-            scaled_speed *= ::std::pow(10.0, time_unit - scaled_time_unit);
-            // 对仿真速度进行缩放，最大为s，最小为fs
-            // 边界判定必须排除端点单位，否则会越过time_unit_table的范围
-            while(scaled_speed > 1e3 && scaled_time_unit < 0)
+            if(timing_available)
             {
-                scaled_speed *= 1e-3;
-                scaled_time_unit += 3;
+                scaled_speed *= ::std::pow(10.0, time_unit - scaled_time_unit);
+                // 对仿真速度进行缩放，最大为s，最小为fs
+                // 边界判定必须排除端点单位，否则会越过time_unit_table的范围
+                while(scaled_speed > 1e3 && scaled_time_unit < 0)
+                {
+                    scaled_speed *= 1e-3;
+                    scaled_time_unit += 3;
+                }
+                while(scaled_speed < 1.0 && scaled_time_unit > -15)
+                {
+                    scaled_speed *= 1e3;
+                    scaled_time_unit -= 3;
+                }
             }
-            while(scaled_speed < 1.0 && scaled_time_unit > -15)
-            {
-                scaled_speed *= 1e3;
-                scaled_time_unit -= 3;
-            }
-            auto scaled_time_unit_suffix{
+            const auto scaled_time_unit_suffix{
                 ::std::get<1>(*::std::ranges::find_if(::verilator_utils::detail::time_unit_table, [&](const auto& item) {
                     return ::std::get<0>(item) == scaled_time_unit;
                 }))};
 
             return {scheduler_->time_in_string(),
-                    ::std::format("{:.3f}{}/s", scaled_speed, scaled_time_unit_suffix),
+                    timing_available ? ::std::format("{:.3f}{}/s"sv, scaled_speed, scaled_time_unit_suffix)
+                                     : ::std::string{"不可用"sv},
                     context_->threadsInModels(),
                     simtime,
                     walltime,
-                    context_->statCpuTimeSinceStart(),
+                    cputime,
                     speed,
                     static_cast<double>(memory_peak) / 1024.0 / 1024.0};
         }
@@ -437,12 +473,12 @@ export namespace std
         {
             return ::std::format_to(
                 ctx.out(),
-                "- 仿真器: {}\n- 仿真时间: {} 挂钟时间: {:.3f}s 仿真速度: {}\n- CPU时间: {:.3f}s 并发线程数: {} 内存峰值: {:.3f}MB"sv,
+                "- 仿真器: {}\n- 仿真时间: {} 挂钟时间: {} 仿真速度: {}\n- CPU时间: {} 并发线程数: {} 内存峰值: {:.3f}MB"sv,
                 value.stimulator,
                 value.simtime_str,
-                value.walltime,
+                ::std::isnan(value.walltime) ? "不可用"sv : ::std::format("{:.3f}s"sv, value.walltime),
                 value.speed_str,
-                value.cputime,
+                ::std::isnan(value.cputime) ? "不可用"sv : ::std::format("{:.3f}s"sv, value.cputime),
                 value.threads,
                 value.memory_peak);
         }
