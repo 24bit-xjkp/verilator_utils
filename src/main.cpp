@@ -3,7 +3,8 @@ import verilator_utils.full;
 int main(int argc, char* argv[])
 {
     const ::verilator_utils::detail::set_console_utf8 _{};
-    ::verilator_utils::detail::dut_context_default_args::args = ::std::span{argv, static_cast<::std::size_t>(argc)};
+    ::verilator_utils::detail::dut_context_default_args::args =
+        ::std::span{const_cast<const char**>(argv), static_cast<::std::size_t>(argc)};
     try
     {
         ::doctest::Context context{argc, argv};

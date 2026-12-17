@@ -507,14 +507,10 @@ TEST_SUITE("verilator_utils/context")
 
     TEST_CASE("command line rand reset option overrides the context option")
     {
-        ::std::string program{"unit_test_context"};
-        ::std::string reset_option{"+verilator+rand+reset+1"};
-        ::std::array<char*, 2> argv{program.data(), reset_option.data()};
-
+        ::std::array argv{"unit_test_context", "+verilator+rand+reset+1"};
         stats_context ctx{
             {.rand_reset = ::verilator_utils::dut_context_option::rand_reset_enum::zero_reset, .argc = 2, .argv = argv.data()}
         };
-
         CHECK_EQ(ctx.context().randReset(), 1);
     }
 

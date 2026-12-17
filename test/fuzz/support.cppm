@@ -198,7 +198,9 @@ export namespace fuzz
     {
         const auto args{::verilator_utils::detail::dut_context_default_args::args};
         auto argc{static_cast<int>(args.size())};
-        auto* argv{args.data()};
+        // NOLINTNEXTLINE(cppcoreguidelines-pro-type-const-cast)
+        auto* argv{const_cast<char**>(args.data())};
+        // LLVMFuzzerRunDriver实际以只读形式访问argv
         ::LLVMFuzzerRunDriver(&argc, &argv, callback);
     }
 }  // namespace fuzz

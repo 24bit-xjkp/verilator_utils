@@ -27,9 +27,9 @@ export namespace verilator_utils
          *
          */
         struct dut_context_default_args
-        { static ::std::span<char*> args; };
+        { static ::std::span<const char*> args; };
 
-        constinit ::std::span<char*> verilator_utils::detail::dut_context_default_args::args{};
+        constinit ::std::span<const char*> verilator_utils::detail::dut_context_default_args::args{};
     }  // namespace detail
 }  // namespace verilator_utils
 
@@ -99,7 +99,7 @@ export namespace verilator_utils
         /// 命令行参数数量，默认为传递给程序的命令行参数数量，不进行过滤
         ::std::optional<int> argc{};
         /// 命令行参数数组，默认为传递给程序的命令行参数数组，不进行过滤
-        ::std::optional<char**> argv{};
+        ::std::optional<const char**> argv{};
     };
 
     /**
