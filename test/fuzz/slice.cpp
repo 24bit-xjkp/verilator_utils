@@ -12,6 +12,7 @@ namespace
     using ::verilator_utils::verilator::SData;
     using ::verilator_utils::verilator::VlUnpacked;
     using ::verilator_utils::verilator::VlWide;
+    using namespace ::std::string_view_literals;
 
     /**
      * @brief 切片转换格式的操作码
@@ -173,7 +174,7 @@ namespace
 
     /// 比较存储数据与位模型
     template <typename type>
-    void check_storage(const type& data, const ::std::vector<bool>& bits, const char* what)
+    void check_storage(const type& data, const ::std::vector<bool>& bits, ::std::string_view what)
     {
         if(::to_bits(data) != bits) { ::fuzz::fail(what); }
     }
@@ -183,7 +184,7 @@ namespace
     void check_slice(const ::verilator_utils::vector_slice<type>& slice,
                      const ::std::vector<bool>& bits,
                      ::std::size_t right,
-                     const char* what)
+                     ::std::string_view what)
     {
         const auto width{slice.width()};
         if constexpr(::verilator_utils::is_vl_wide<type>)
@@ -231,10 +232,10 @@ namespace
                                                                      : ::verilator_utils::data_format::dec_unsigned};
         ::fuzz::check(slice.width() == 1);
         ::fuzz::check(static_cast<::std::uint64_t>(slice) == (bits[index] ? 1u : 0u), index);
-        if(with_boolean_format) { ::fuzz::check(slice.to_string() == (bits[index] ? "true" : "false")); }
+        if(with_boolean_format) { ::fuzz::check(slice.to_string() == (bits[index] ? "true"sv : "false"sv)); }
         else
         {
-            ::fuzz::check(slice.to_string() == (bits[index] ? "1" : "0"));
+            ::fuzz::check(slice.to_string() == (bits[index] ? "1"sv : "0"sv));
         }
 
         // 十六进制格式的位切片同样需要可格式化
@@ -244,12 +245,12 @@ namespace
         hex_slice.format_to(::std::back_inserter(hex_buffer));
         ::fuzz::check(hex_buffer == hex_slice.to_string());
         // 标准格式化接口必须与to_string一致，且会实例化格式化器的parse路径
-        ::fuzz::check(::std::format("{}", slice) == slice.to_string());
-        ::fuzz::check(::std::format("{}", hex_slice) == hex_slice.to_string());
+        ::fuzz::check(::std::format("{}"sv, slice) == slice.to_string());
+        ::fuzz::check(::std::format("{}"sv, hex_slice) == hex_slice.to_string());
         try
         {
-            (void)::std::vformat("{:x}", ::std::make_format_args(slice));
-            ::fuzz::fail("invalid format specifier was accepted");
+            (void)::std::vformat("{:x}"sv, ::std::make_format_args(slice));
+            ::fuzz::fail("invalid format specifier was accepted"sv);
         }
         catch(const ::std::format_error& error)
         {
@@ -257,10 +258,10 @@ namespace
         }
 
         // 位切片支持枚举格式，其余格式必须被拒绝
-        ::std::vector<::std::string> enum_string{"low", "high"};
+        ::std::vector<::std::string> enum_string{::std::string{"low"sv}, ::std::string{"high"sv}};
         const ::verilator_utils::bit_slice<type> enum_slice{data, index, ::verilator_utils::fsm_enum(::std::move(enum_string))};
         ::fuzz::check(!enum_slice.to_string().empty());
-        ::fuzz::check(::std::format("{}", enum_slice) == enum_slice.to_string());
+        ::fuzz::check(::std::format("{}"sv, enum_slice) == enum_slice.to_string());
         ::fuzz::check(::rejected(
             [&] { const ::verilator_utils::bit_slice<type> invalid{data, index, ::verilator_utils::real_float(false)}; }));
 
@@ -268,20 +269,20 @@ namespace
         slice = value;
         bits[index] = value != 0;
         ::fuzz::check(static_cast<::std::uint64_t>(slice) == value, index);
-        ::check_storage(data, bits, "bit slice write");
+        ::check_storage(data, bits, "bit slice write"sv);
         ::fuzz::check(::rejected([&] { slice = 2u; }));
-        ::check_storage(data, bits, "rejected bit slice write");
+        ::check_storage(data, bits, "rejected bit slice write"sv);
 
         // 与格式包装器互相赋值：布尔格式的包装器会把底层值规范化为0或1
         const ::verilator_utils::format_wrapper<::std::uint64_t> same{value, 1, ::verilator_utils::data_format::boolean};
         const ::verilator_utils::format_wrapper<::std::uint64_t> other{value ^ 1u, 1, ::verilator_utils::data_format::boolean};
         slice = other;
         bits[index] = (value ^ 1u) != 0;
-        ::check_storage(data, bits, "bit slice assign from wrapper");
+        ::check_storage(data, bits, "bit slice assign from wrapper"sv);
         ::fuzz::check(static_cast<::std::uint64_t>(slice) == (value ^ 1u), index);
         ::fuzz::check(slice == other);
         ::fuzz::check(!(slice == same));
-        if(with_boolean_format) { ::fuzz::check(slice.to_string() == ((value ^ 1u) != 0 ? "true" : "false")); }
+        if(with_boolean_format) { ::fuzz::check(slice.to_string() == ((value ^ 1u) != 0 ? "true"sv : "false"sv)); }
     }
 
     /// 向量切片按上下界构造时的边界检查与读取
@@ -304,7 +305,7 @@ namespace
         }
         ::fuzz::check(expected_valid, lhs);
         ::fuzz::check(slice->width() == lhs - rhs + 1);
-        ::check_slice(*slice, bits, rhs, "slice range read");
+        ::check_slice(*slice, bits, rhs, "slice range read"sv);
 
         // 位索引访问
         if(input.boolean())
@@ -321,7 +322,7 @@ namespace
                 const auto value{input.u8() & 1u};
                 bit = value;
                 bits[rhs + index] = value != 0;
-                ::check_storage(data, bits, "nested bit slice write");
+                ::check_storage(data, bits, "nested bit slice write"sv);
             }
         }
 
@@ -334,7 +335,7 @@ namespace
             {
                 const auto sub{(*slice)[left, right]};
                 ::fuzz::check(sub.width() == left - right + 1);
-                ::check_slice(sub, bits, rhs + right, "nested slice read");
+                ::check_slice(sub, bits, rhs + right, "nested slice read"sv);
             }
             else
             {
@@ -362,10 +363,10 @@ namespace
         }
         ::fuzz::check(expected_valid, width);
         ::fuzz::check(slice->width() == width);
-        ::check_slice(*slice, bits, 0, "slice width read");
+        ::check_slice(*slice, bits, 0, "slice width read"sv);
         if(width <= 64)
         {
-            ::fuzz::check(slice->to_string() == ::std::format("0x{:0{}x}", ::pack_bits(bits, 0, width), (width + 3zu) / 4zu));
+            ::fuzz::check(slice->to_string() == ::std::format("0x{:0{}x}"sv, ::pack_bits(bits, 0, width), (width + 3zu) / 4zu));
         }
         else
         {
@@ -386,14 +387,14 @@ namespace
         const auto value{input.u64() & mask};
         slice = value;
         ::write_bits(bits, right, width, value);
-        ::check_storage(data, bits, "slice assign scalar");
-        ::check_slice(slice, bits, right, "slice assign scalar read");
+        ::check_storage(data, bits, "slice assign scalar"sv);
+        ::check_slice(slice, bits, right, "slice assign scalar read"sv);
         ::fuzz::check(slice == value);
 
         if(width < 64)
         {
             ::fuzz::check(::rejected([&] { slice = value | (::std::uint64_t{1} << width); }));
-            ::check_storage(data, bits, "rejected slice assign scalar");
+            ::check_storage(data, bits, "rejected slice assign scalar"sv);
         }
 
         // 通过格式包装器赋值
@@ -402,7 +403,7 @@ namespace
         const ::verilator_utils::format_wrapper<::std::uint64_t> other{other_value, width, ::verilator_utils::data_format::hex};
         slice = other;
         ::write_bits(bits, right, width, other_value);
-        ::check_storage(data, bits, "slice assign wrapper");
+        ::check_storage(data, bits, "slice assign wrapper"sv);
         ::fuzz::check(slice == other);
         ::fuzz::check(wrapper.width() == width);
     }
@@ -428,19 +429,19 @@ namespace
             ::verilator_utils::vector_slice<type> wider{data, left + 1, right};
             ::fuzz::check(wider.width() == width + 1);
             ::fuzz::check(::rejected([&] { wider = source; }));
-            ::check_storage(data, bits, "rejected slice assign slice");
+            ::check_storage(data, bits, "rejected slice assign slice"sv);
         }
 
         destination = source;
         ::write_bits(bits, right, width, source_value);
-        ::check_storage(data, bits, "slice assign slice");
+        ::check_storage(data, bits, "slice assign slice"sv);
         // 源与目标重叠时，写入目标会同时改变源的当前值，此时不能再比较两者
         if(right + width <= source_right || source_right + width <= right) { ::fuzz::check(destination == source); }
 
         // 自赋值必须安全
         const auto& self_alias{destination};
         destination = self_alias;
-        ::check_storage(data, bits, "self slice assign");
+        ::check_storage(data, bits, "self slice assign"sv);
         ::fuzz::check(destination == self_alias);
     }
 
@@ -473,7 +474,7 @@ namespace
         ::fuzz::check(packed_format.first == width);
         const ::verilator_utils::vector_slice<type> restored{data, packed_format};
         ::fuzz::check(restored.width() == width);
-        ::check_slice(restored, bits, 0, "slice from packed format");
+        ::check_slice(restored, bits, 0, "slice from packed format"sv);
     }
 
     /// 各种数据格式下的切片读取
@@ -493,21 +494,21 @@ namespace
             {
                 const auto slice{probe.convert(::verilator_utils::data_format::hex)};
                 ::fuzz::check(::std::get<::std::uint64_t>(slice.to_underlying()) == packed);
-                ::fuzz::check(slice.to_string() == ::std::format("0x{:0{}x}", packed, (width + 3zu) / 4zu));
+                ::fuzz::check(slice.to_string() == ::std::format("0x{:0{}x}"sv, packed, (width + 3zu) / 4zu));
                 break;
             }
             case format_op_t::bin:
             {
                 const auto slice{probe.convert(::verilator_utils::bin)};
                 ::fuzz::check(::std::get<::std::uint64_t>(slice.to_underlying()) == packed);
-                ::fuzz::check(slice.to_string() == ::std::format("0b{:0{}b}", packed, width));
+                ::fuzz::check(slice.to_string() == ::std::format("0b{:0{}b}"sv, packed, width));
                 break;
             }
             case format_op_t::dec_unsigned:
             {
                 const auto slice{probe.convert(::verilator_utils::dec_unsigned)};
                 ::fuzz::check(::std::get<::std::uint64_t>(slice.to_underlying()) == packed);
-                ::fuzz::check(slice.to_string() == ::std::format("{}", packed));
+                ::fuzz::check(slice.to_string() == ::std::format("{}"sv, packed));
                 // 非枚举格式没有取值范围的限制，任意值都有效
                 ::fuzz::check(slice.is_valid());
                 break;
@@ -518,7 +519,7 @@ namespace
                 const auto slice{probe.convert(::verilator_utils::dec_signed)};
                 const auto signed_value{::verilator_utils::data_format::dec_signed_t::to_underlying(packed, width)};
                 ::fuzz::check(::std::get<::std::int64_t>(slice.to_underlying()) == signed_value);
-                ::fuzz::check(slice.to_string() == ::std::format("{}", signed_value));
+                ::fuzz::check(slice.to_string() == ::std::format("{}"sv, signed_value));
                 break;
             }
             case format_op_t::boolean:
@@ -526,7 +527,7 @@ namespace
                 if(width != 1) { break; }
                 const auto slice{probe.convert(::verilator_utils::boolean)};
                 ::fuzz::check(::std::get<bool>(slice.to_underlying()) == (packed != 0));
-                ::fuzz::check(slice.to_string() == (packed != 0 ? "true" : "false"));
+                ::fuzz::check(slice.to_string() == (packed != 0 ? "true"sv : "false"sv));
                 break;
             }
             case format_op_t::fsm_enum:
@@ -653,14 +654,17 @@ namespace
         // 枚举是可变宽度格式：不提供新格式也可以创建更窄但仍满足枚举宽度的切片
         if(width > 2zu)
         {
-            ::std::vector<::std::string> enum_string{"a", "b", "c", "d"};
+            ::std::vector<::std::string> enum_string{::std::string{"a"sv},
+                                                     ::std::string{"b"sv},
+                                                     ::std::string{"c"sv},
+                                                     ::std::string{"d"sv}};
             const ::verilator_utils::vector_slice<type> enum_slice{data,
                                                                    width - 1,
                                                                    0,
                                                                    ::verilator_utils::fsm_enum(::std::move(enum_string))};
             const auto enum_narrower{enum_slice[width - 2, 0]};
             ::fuzz::check(enum_narrower.width() == width - 1);
-            ::fuzz::check(::std::format("{}", enum_slice) == enum_slice.to_string());
+            ::fuzz::check(::std::format("{}"sv, enum_slice) == enum_slice.to_string());
         }
     }
 
@@ -763,11 +767,11 @@ namespace
         for(auto i{0zu}; i != n; ++i)
         {
             ::fuzz::check(array[i].width() == width);
-            ::check_slice(array[i], bits[i], 0, "unpacked array element");
+            ::check_slice(array[i], bits[i], 0, "unpacked array element"sv);
         }
 
         // 格式化接口必须与to_string一致
-        ::fuzz::check(array.to_string() == ::std::format("{}", array));
+        ::fuzz::check(array.to_string() == ::std::format("{}"sv, array));
         ::std::string buffer{};
         array.format_to(::std::back_inserter(buffer));
         ::fuzz::check(buffer == array.to_string());
@@ -775,7 +779,7 @@ namespace
         // 元素访问与span视图必须指向相同的元素
         const auto view{array.span()};
         ::fuzz::check(view.size() == n);
-        for(auto i{0zu}; i != n; ++i) { ::check_slice(view[i], bits[i], 0, "unpacked array span"); }
+        for(auto i{0zu}; i != n; ++i) { ::check_slice(view[i], bits[i], 0, "unpacked array span"sv); }
 
         // 打包格式只保留宽度与格式，重建的数组必须得到相同的表示
         const auto packed{array.dump_format()};

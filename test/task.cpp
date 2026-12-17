@@ -6,7 +6,7 @@ namespace
     /// 推进一个时钟周期：等待1ns后将时钟驱动到给定电平并执行评估
     ///
     /// @note 先推进时间再翻转电平，使边沿检测器在同一轮评估中观察到信号变化
-    void step_clock(::verilator_utils::eval_scheduler& scheduler, signal_state& clk, ::CData value = 1u)
+    void step_clock(::verilator_utils::eval_scheduler& scheduler, ::signal_state& clk, ::CData value = 1u)
     {
         const auto advance{
             [&] -> ::verilator_utils::task<void> { co_await ::verilator_utils::wait_time(1_ns); },
@@ -178,7 +178,7 @@ TEST_SUITE("verilator_utils/task")
 
     TEST_CASE("edge_detector reports rising falling and both edges")
     {
-        signal_state signal{};
+        ::signal_state signal{};
         const ::verilator_utils::bit_slice slice{signal.value};
         ::verilator_utils::edge_detector rising_detector{slice, ::verilator_utils::edge_detector::rising};
         ::verilator_utils::edge_detector falling_detector{slice, ::verilator_utils::edge_detector::falling};
@@ -202,7 +202,7 @@ TEST_SUITE("verilator_utils/task")
 
     TEST_CASE("edge_detector exposes and updates selected edge")
     {
-        signal_state signal{};
+        ::signal_state signal{};
         const ::verilator_utils::bit_slice slice{signal.value};
         ::verilator_utils::edge_detector detector{slice, ::verilator_utils::edge_detector::rising};
 
@@ -262,7 +262,7 @@ TEST_SUITE("verilator_utils/task")
 
     TEST_CASE("wait_stimulate waits for the requested falling edges")
     {
-        scheduler_fixture fixture{};
+        ::scheduler_fixture fixture{};
         auto scheduler{fixture.make_scheduler()};
         ::CData clk{};
         ::std::uint64_t resumed_times{};
@@ -287,7 +287,7 @@ TEST_SUITE("verilator_utils/task")
 
     TEST_CASE("edge wait helpers select the expected default evaluation stages")
     {
-        scheduler_fixture fixture{};
+        ::scheduler_fixture fixture{};
         auto scheduler{fixture.make_scheduler()};
         ::CData clk{};
         ::verilator_utils::bit_slice clk_ref{clk};
@@ -320,7 +320,7 @@ TEST_SUITE("verilator_utils/task")
 
     TEST_CASE("wait_stimulate honors an explicitly requested evaluation stage")
     {
-        scheduler_fixture fixture{};
+        ::scheduler_fixture fixture{};
         auto scheduler{fixture.make_scheduler()};
         ::CData clk{};
         ::verilator_utils::bit_slice clk_ref{clk};
@@ -349,7 +349,7 @@ TEST_SUITE("verilator_utils/task")
 
     TEST_CASE("wait_stimulate rejects waiting for both clock edges")
     {
-        scheduler_fixture fixture{};
+        ::scheduler_fixture fixture{};
         auto scheduler{fixture.make_scheduler()};
         ::CData clk{};
         ::verilator_utils::bit_slice clk_ref{clk};
@@ -377,9 +377,9 @@ TEST_SUITE("verilator_utils/task")
 
     TEST_CASE("posedge negedge and alledge count edges")
     {
-        scheduler_fixture fixture{};
+        ::scheduler_fixture fixture{};
         auto scheduler{fixture.make_scheduler()};
-        signal_state clk{};
+        ::signal_state clk{};
         ::std::size_t posedge_count{};
         ::std::size_t negedge_count{};
         ::std::size_t alledge_count{};
@@ -422,7 +422,7 @@ TEST_SUITE("verilator_utils/task")
 
     TEST_CASE("clock and reset helpers drive expected signal sequences")
     {
-        scheduler_fixture fixture{};
+        ::scheduler_fixture fixture{};
         auto scheduler{fixture.make_scheduler()};
         ::CData clk{};
         ::CData reset{};
@@ -456,7 +456,7 @@ TEST_SUITE("verilator_utils/task")
 
     TEST_CASE("clock generation honors its startup delay")
     {
-        scheduler_fixture fixture{};
+        ::scheduler_fixture fixture{};
         auto scheduler{fixture.make_scheduler()};
         ::CData clk{1};
         ::verilator_utils::bit_slice clk_ref{clk};
@@ -493,7 +493,7 @@ TEST_SUITE("verilator_utils/task")
 
     TEST_CASE("clock generation honors its duty ratio")
     {
-        scheduler_fixture fixture{};
+        ::scheduler_fixture fixture{};
         auto scheduler{fixture.make_scheduler()};
         ::CData clk{};
         ::verilator_utils::bit_slice clk_ref{clk};
@@ -520,7 +520,7 @@ TEST_SUITE("verilator_utils/task")
         for(const auto duty_ratio: {0.0, 1.0, -0.1, 1.1})
         {
             CAPTURE(duty_ratio);
-            scheduler_fixture fixture{};
+            ::scheduler_fixture fixture{};
             auto scheduler{fixture.make_scheduler()};
             ::CData clk{};
             ::verilator_utils::bit_slice clk_ref{clk};
@@ -543,7 +543,7 @@ TEST_SUITE("verilator_utils/task")
 
     TEST_CASE("asynchronous reset asserts immediately and releases after its duration")
     {
-        scheduler_fixture fixture{};
+        ::scheduler_fixture fixture{};
         auto scheduler{fixture.make_scheduler()};
         ::CData reset{};
         ::verilator_utils::bit_slice reset_ref{reset};
@@ -560,7 +560,7 @@ TEST_SUITE("verilator_utils/task")
 
     TEST_CASE("asynchronous reset supports active-low polarity")
     {
-        scheduler_fixture fixture{};
+        ::scheduler_fixture fixture{};
         auto scheduler{fixture.make_scheduler()};
         ::CData reset{};
         ::verilator_utils::bit_slice reset_ref{reset};
@@ -576,7 +576,7 @@ TEST_SUITE("verilator_utils/task")
 
     TEST_CASE("maximum evaluation time finishes the scheduler")
     {
-        scheduler_fixture fixture{};
+        ::scheduler_fixture fixture{};
         auto scheduler{fixture.make_scheduler()};
 
         scheduler.add_task(::verilator_utils::max_eval_time(4_ps));
@@ -590,7 +590,7 @@ TEST_SUITE("verilator_utils/task")
 
     TEST_CASE("eval_timeout_exception from a subtask propagates unchanged")
     {
-        scheduler_fixture fixture{};
+        ::scheduler_fixture fixture{};
         auto scheduler{fixture.make_scheduler()};
 
         const auto timeout_child{[] -> ::verilator_utils::task<void> {
@@ -704,7 +704,7 @@ TEST_SUITE("verilator_utils/task")
 
     TEST_CASE("stacktrace() from a running root task captures the call site as the only frame")
     {
-        scheduler_fixture fixture{};
+        ::scheduler_fixture fixture{};
         auto scheduler{fixture.make_scheduler()};
         ::std::shared_ptr<::verilator_utils::coroutine_stacktrace> captured{};
         int expected_line{};
@@ -725,7 +725,7 @@ TEST_SUITE("verilator_utils/task")
 
     TEST_CASE("stacktrace() walks the full nested sync parent chain")
     {
-        scheduler_fixture fixture{};
+        ::scheduler_fixture fixture{};
         auto scheduler{fixture.make_scheduler()};
         ::std::shared_ptr<::verilator_utils::coroutine_stacktrace> captured{};
         ::verilator_utils::task<void>::handle_t child_handle{};
@@ -763,7 +763,7 @@ TEST_SUITE("verilator_utils/task")
 
     TEST_CASE("stacktrace() exposes an awaited async task as a sub coroutine above its root parent")
     {
-        scheduler_fixture fixture{};
+        ::scheduler_fixture fixture{};
         auto scheduler{fixture.make_scheduler()};
         ::std::shared_ptr<::verilator_utils::coroutine_stacktrace> captured{};
         ::verilator_utils::task<void>::handle_t async_child_handle{};
@@ -793,7 +793,7 @@ TEST_SUITE("verilator_utils/task")
 
     TEST_CASE("stacktrace() classifies an unawaited async task as an async coroutine")
     {
-        scheduler_fixture fixture{};
+        ::scheduler_fixture fixture{};
         auto scheduler{fixture.make_scheduler()};
         ::std::shared_ptr<::verilator_utils::coroutine_stacktrace> captured{};
         int expected_line{};
@@ -820,7 +820,7 @@ TEST_SUITE("verilator_utils/task")
 
     TEST_CASE("coroutine_stacktrace nothrow construction captures the same frames")
     {
-        scheduler_fixture fixture{};
+        ::scheduler_fixture fixture{};
         auto scheduler{fixture.make_scheduler()};
         ::std::shared_ptr<::verilator_utils::coroutine_stacktrace> throwing_captured{};
         ::std::shared_ptr<::verilator_utils::coroutine_stacktrace> nothrow_captured{};
@@ -843,7 +843,7 @@ TEST_SUITE("verilator_utils/task")
 
     TEST_CASE("coroutine_stacktrace formatter renders every frame with its index")
     {
-        scheduler_fixture fixture{};
+        ::scheduler_fixture fixture{};
         auto scheduler{fixture.make_scheduler()};
         ::std::shared_ptr<::verilator_utils::coroutine_stacktrace> captured{};
         int expected_line{};
@@ -905,9 +905,9 @@ TEST_SUITE("verilator_utils/task")
 
     TEST_CASE("select_clock wakes on the detected edge of a single clock")
     {
-        scheduler_fixture fixture{};
+        ::scheduler_fixture fixture{};
         auto scheduler{fixture.make_scheduler()};
-        signal_state clk{};
+        ::signal_state clk{};
         ::std::vector<::std::vector<bool>> results;
 
         ::verilator_utils::select_clock clock_selector{};
@@ -962,10 +962,10 @@ TEST_SUITE("verilator_utils/task")
 
     TEST_CASE("select_clock wakes when any tracked clock triggers")
     {
-        scheduler_fixture fixture{};
+        ::scheduler_fixture fixture{};
         auto scheduler{fixture.make_scheduler()};
-        signal_state clk_a{};
-        signal_state clk_b{};
+        ::signal_state clk_a{};
+        ::signal_state clk_b{};
         ::std::vector<::std::vector<bool>> results;
 
         ::verilator_utils::select_clock clock_selector{};
@@ -1010,10 +1010,10 @@ TEST_SUITE("verilator_utils/task")
 
     TEST_CASE("select_clock reports all clocks triggered simultaneously")
     {
-        scheduler_fixture fixture{};
+        ::scheduler_fixture fixture{};
         auto scheduler{fixture.make_scheduler()};
-        signal_state clk_a{};
-        signal_state clk_b{};
+        ::signal_state clk_a{};
+        ::signal_state clk_b{};
         ::std::vector<bool> results;
 
         ::verilator_utils::select_clock clock_selector{};
@@ -1041,9 +1041,9 @@ TEST_SUITE("verilator_utils/task")
 
     TEST_CASE("select_clock completes immediately when the edge already occurred")
     {
-        scheduler_fixture fixture{};
+        ::scheduler_fixture fixture{};
         auto scheduler{fixture.make_scheduler()};
-        signal_state clk{};
+        ::signal_state clk{};
         ::std::vector<bool> results;
 
         ::verilator_utils::select_clock clock_selector{};
@@ -1066,9 +1066,9 @@ TEST_SUITE("verilator_utils/task")
 
     TEST_CASE("verify_at keeps polling the event callback at each clock edge until it reports ready")
     {
-        scheduler_fixture fixture{};
+        ::scheduler_fixture fixture{};
         auto scheduler{fixture.make_scheduler()};
-        signal_state clk{};
+        ::signal_state clk{};
         ::verilator_utils::bit_slice<::CData> clk_ref{clk.value};
         // 事件回调在第2个上升沿才报告就绪，因此该用例同时覆盖首个边沿未就绪的路径
         constexpr static ::std::size_t ready_at_edge{2};
@@ -1121,9 +1121,9 @@ TEST_SUITE("verilator_utils/task")
 
     TEST_CASE("verify_at waits for a clock edge before evaluating the event callback")
     {
-        scheduler_fixture fixture{};
+        ::scheduler_fixture fixture{};
         auto scheduler{fixture.make_scheduler()};
-        signal_state clk{};
+        ::signal_state clk{};
         ::verilator_utils::bit_slice<::CData> clk_ref{clk.value};
         ::std::size_t event_count{};
         ::std::size_t verify_count{};
@@ -1167,9 +1167,9 @@ TEST_SUITE("verilator_utils/task")
 
     TEST_CASE("verify_at honors the requested edge polarity for a level signal")
     {
-        scheduler_fixture fixture{};
+        ::scheduler_fixture fixture{};
         auto scheduler{fixture.make_scheduler()};
-        signal_state clk{};
+        ::signal_state clk{};
         clk.value = 1;
         ::verilator_utils::bit_slice<::CData> clk_ref{clk.value};
         ::std::vector<::CData> sampled_clock;
@@ -1199,9 +1199,9 @@ TEST_SUITE("verilator_utils/task")
 
     TEST_CASE("verify_at waits for the requested number of edges before running the callback")
     {
-        scheduler_fixture fixture{};
+        ::scheduler_fixture fixture{};
         auto scheduler{fixture.make_scheduler()};
-        signal_state clk{};
+        ::signal_state clk{};
         ::verilator_utils::bit_slice<::CData> clk_ref{clk.value};
         ::std::size_t verify_count{};
         ::std::optional<::verilator_utils::eval_scheduler::eval_stage_enum> verify_stage{};
@@ -1240,9 +1240,9 @@ TEST_SUITE("verilator_utils/task")
 
     TEST_CASE("wait_reset_finish returns once the reset signal is deasserted")
     {
-        scheduler_fixture fixture{};
+        ::scheduler_fixture fixture{};
         auto scheduler{fixture.make_scheduler()};
-        signal_state rst{};
+        ::signal_state rst{};
         rst.value = 1;
         ::verilator_utils::bit_slice<::CData> rst_ref{rst.value};
         bool finished{};
@@ -1270,9 +1270,9 @@ TEST_SUITE("verilator_utils/task")
 
     TEST_CASE("wait_reset_finish honors the active-low polarity")
     {
-        scheduler_fixture fixture{};
+        ::scheduler_fixture fixture{};
         auto scheduler{fixture.make_scheduler()};
-        signal_state rst{};
+        ::signal_state rst{};
         rst.value = 1;
         ::verilator_utils::bit_slice<::CData> rst_ref{rst.value};
         bool finished{};
@@ -1293,7 +1293,7 @@ TEST_SUITE("verilator_utils/task")
 
     TEST_CASE("tasks read the simulation time in dut time units and precision")
     {
-        scheduler_fixture fixture{-9, -12};
+        ::scheduler_fixture fixture{-9, -12};
         auto scheduler{fixture.make_scheduler()};
         double time_in_unit{};
         ::std::uint64_t time_in_precision{};
@@ -1320,7 +1320,7 @@ TEST_SUITE("verilator_utils/task")
     TEST_CASE("wait durations round to the nearest time precision with ties to even")
     {
         // 时间精度为ps
-        scheduler_fixture fixture{-9, -12};
+        ::scheduler_fixture fixture{-9, -12};
         auto scheduler{fixture.make_scheduler()};
         ::std::vector<::std::uint64_t> resumed_times{};
 
@@ -1357,7 +1357,7 @@ TEST_SUITE("verilator_utils/task")
         ::clear_captured_doctest_messages();
 
         // 时间精度为ps，等待1.5ps与2.5ps都会触发舍入警告
-        scheduler_fixture fixture{-9, -12};
+        ::scheduler_fixture fixture{-9, -12};
         auto scheduler{fixture.make_scheduler()};
         int wait_line{};
         int round_line{};
@@ -1397,7 +1397,7 @@ TEST_SUITE("verilator_utils/task")
         ::verilator_utils::set_assertion_config({.force_colors = false, .no_colors = true, .stacktrace = false});
         ::clear_captured_doctest_messages();
 
-        scheduler_fixture fixture{-9, -12};
+        ::scheduler_fixture fixture{-9, -12};
         auto scheduler{fixture.make_scheduler()};
         int wait_line{};
         int round_line{};

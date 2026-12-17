@@ -60,13 +60,13 @@ TEST_SUITE("verilator_utils/wrapper")
         CHECK_EQ(value.value(), 0x2au);
         CHECK_EQ(value.width(), 8u);
         CHECK(::std::holds_alternative<::verilator_utils::data_format::bin_t>(value.format()));
-        CHECK_EQ(value.to_string(), "0b00101010");
-        CHECK_EQ(::std::format("{}"sv, value), "0b00101010");
+        CHECK_EQ(value.to_string(), "0b00101010"sv);
+        CHECK_EQ(::std::format("{}"sv, value), "0b00101010"sv);
         CHECK_EQ(value.to_verilator(), 0x2au);
 
         value = 0xau;
         CHECK_EQ(value.value(), 0xau);
-        CHECK_EQ(value.to_string(), "0b00001010");
+        CHECK_EQ(value.to_string(), "0b00001010"sv);
     }
 
     TEST_CASE("format wrapper reuses packed slice format")
@@ -78,7 +78,7 @@ TEST_SUITE("verilator_utils/wrapper")
         CHECK_EQ(value.value(), 0x2au);
         CHECK_EQ(value.width(), source.width());
         CHECK(::std::holds_alternative<::verilator_utils::data_format::bin_t>(value.format()));
-        CHECK_EQ(value.to_string(), "0b00101010");
+        CHECK_EQ(value.to_string(), "0b00101010"sv);
     }
 
     TEST_CASE("format wrapper converts scalar values for every supported format")
@@ -104,31 +104,32 @@ TEST_SUITE("verilator_utils/wrapper")
         const ::verilator_utils::format_wrapper<::std::uint64_t> enum_value{
             2u,
             2,
-            ::verilator_utils::data_format::fsm_enum({"idle", "start", "run"})};
+            ::verilator_utils::data_format::fsm_enum(
+                {::std::string{"idle"sv}, ::std::string{"start"sv}, ::std::string{"run"sv}})};
         ::verilator_utils::format_wrapper<bool> boolean_value{true, 1, ::verilator_utils::data_format::boolean};
 
         CHECK_EQ(unsigned_value.to_verilator(), 166u);
-        CHECK_EQ(unsigned_value.to_string(), "166");
+        CHECK_EQ(unsigned_value.to_string(), "166"sv);
         CHECK_EQ(signed_value.to_verilator(), 0xa6u);
-        CHECK_EQ(signed_value.to_string(), "-90");
+        CHECK_EQ(signed_value.to_string(), "-90"sv);
         CHECK_EQ(float_value.to_verilator(), ::std::bit_cast<::std::uint32_t>(1.5F));
-        CHECK_EQ(float_value.to_string(), "1.5");
+        CHECK_EQ(float_value.to_string(), "1.5"sv);
         CHECK_EQ(double_value.to_verilator(), ::std::bit_cast<::std::uint64_t>(-2.25));
-        CHECK_EQ(double_value.to_string(), "-2.25");
+        CHECK_EQ(double_value.to_string(), "-2.25"sv);
         CHECK_EQ(unsigned_fixed_point_value.to_verilator(), 0b0110u);
-        CHECK_EQ(unsigned_fixed_point_value.to_string(), "1.5");
+        CHECK_EQ(unsigned_fixed_point_value.to_string(), "1.5"sv);
         CHECK_EQ(signed_fixed_point_value.to_verilator(), 0b1110u);
-        CHECK_EQ(signed_fixed_point_value.to_string(), "-1");
+        CHECK_EQ(signed_fixed_point_value.to_string(), "-1"sv);
         CHECK_EQ(sign_magnitude_value.to_verilator(), 0b1101u);
-        CHECK_EQ(sign_magnitude_value.to_string(), "-2.5");
+        CHECK_EQ(sign_magnitude_value.to_string(), "-2.5"sv);
         CHECK_EQ(enum_value.to_verilator(), 2u);
-        CHECK_EQ(enum_value.to_string(), "run");
+        CHECK_EQ(enum_value.to_string(), "run"sv);
         CHECK_EQ(boolean_value.to_verilator(), 1u);
-        CHECK_EQ(boolean_value.to_string(), "true");
-        CHECK_EQ(::std::format("{}"sv, boolean_value), "true");
+        CHECK_EQ(boolean_value.to_string(), "true"sv);
+        CHECK_EQ(::std::format("{}"sv, boolean_value), "true"sv);
         boolean_value = false;
         CHECK_EQ(boolean_value.to_verilator(), 0u);
-        CHECK_EQ(boolean_value.to_string(), "false");
+        CHECK_EQ(boolean_value.to_string(), "false"sv);
     }
 
     TEST_CASE("format wrapper renders hexadecimal floats and positive sign magnitude values")
@@ -145,7 +146,7 @@ TEST_SUITE("verilator_utils/wrapper")
             4,
             ::verilator_utils::data_format::sign_mag_fixed_point(2, 1)};
         CHECK_EQ(positive_sign_magnitude_value.to_verilator(), 0b0101u);
-        CHECK_EQ(positive_sign_magnitude_value.to_string(), "2.5");
+        CHECK_EQ(positive_sign_magnitude_value.to_string(), "2.5"sv);
     }
 
     TEST_CASE("format wrapper supports wide values and vector slice comparisons")
@@ -159,10 +160,10 @@ TEST_SUITE("verilator_utils/wrapper")
         static_assert(::std::same_as<decltype(wide_value.to_verilator()), const ::VlWide<2>&>);
         CHECK_EQ(wide_value.value().at(0), 0x89ab'cdefu);
         CHECK_EQ(wide_value.value().at(1), 0x0000'0123u);
-        CHECK_EQ(wide_value.to_string(), "0x012389abcdef");
-        CHECK_EQ(::std::format("{}"sv, wide_value), "0x012389abcdef");
-        CHECK_EQ(word_aligned_hex.to_string(), "0x0000012389abcdef");
-        CHECK_EQ(word_aligned_bin.to_string(), "0b10001001101010111100110111101111");
+        CHECK_EQ(wide_value.to_string(), "0x012389abcdef"sv);
+        CHECK_EQ(::std::format("{}"sv, wide_value), "0x012389abcdef"sv);
+        CHECK_EQ(word_aligned_hex.to_string(), "0x0000012389abcdef"sv);
+        CHECK_EQ(word_aligned_bin.to_string(), "0b10001001101010111100110111101111"sv);
 
         ::VlWide<2> slice_data{0x89ab'cdefu, 0x0000'0123u};
         const ::verilator_utils::vector_slice<::VlWide<2>> slice{slice_data, 47, 0};
@@ -531,7 +532,8 @@ TEST_SUITE("verilator_utils/wrapper")
     {
         ::verilator_utils::approx<::std::uint64_t> unsigned_tolerance{4zu, 0.25};
         CHECK_EQ(::std::format("{}"sv, unsigned_tolerance), "{atol: 4, rtol: 0.25}"sv);
-        CHECK_EQ(::doctest::StringMaker<decltype(unsigned_tolerance)>::convert(unsigned_tolerance), "{atol: 4, rtol: 0.25}");
+        CHECK_EQ(::std::string{::doctest::StringMaker<decltype(unsigned_tolerance)>::convert(unsigned_tolerance).c_str()},
+                 "{atol: 4, rtol: 0.25}"sv);
 
         auto unsigned_comparison{unsigned_tolerance(10zu)};
         CHECK_EQ(unsigned_comparison.value, 10zu);
@@ -542,7 +544,8 @@ TEST_SUITE("verilator_utils/wrapper")
         // 嵌套参数动态选择是否输出详细信息
         CHECK_EQ(::std::format("{:{}}"sv, unsigned_comparison, false), "10"sv);
         CHECK_EQ(::std::format("{:{}}"sv, unsigned_comparison, true), "{value: 10, atol: 4, rtol: 0.25}"sv);
-        CHECK_EQ(::doctest::StringMaker<decltype(unsigned_comparison)>::convert(unsigned_comparison), "10");
+        CHECK_EQ(::std::string{::doctest::StringMaker<decltype(unsigned_comparison)>::convert(unsigned_comparison).c_str()},
+                 "10"sv);
 
         ::verilator_utils::approx<::std::int64_t> signed_tolerance{4z, 0.5};
         CHECK_EQ(::std::format("{}"sv, signed_tolerance), "{atol: 4, rtol: 0.5}"sv);
@@ -581,10 +584,10 @@ TEST_SUITE("verilator_utils/wrapper")
         ::verilator_utils::bit_slice<::CData> bit_two{data, 2};
 
         CHECK_EQ(static_cast<::std::uint64_t>(bit_one), 1u);
-        CHECK_EQ(static_cast<std::uint64_t>(bit_two), 0u);
+        CHECK_EQ(static_cast<::std::uint64_t>(bit_two), 0u);
         CHECK_EQ(bit_one.width(), 1u);
-        CHECK_EQ(bit_one.to_string(), "1");
-        CHECK_EQ(bit_two.to_string(), "0");
+        CHECK_EQ(bit_one.to_string(), "1"sv);
+        CHECK_EQ(bit_two.to_string(), "0"sv);
 
         bit_one = 0;
         CHECK_EQ(data, 0b1010'1000u);
@@ -592,7 +595,7 @@ TEST_SUITE("verilator_utils/wrapper")
 
         bit_two = 1;
         CHECK_EQ(data, 0b1010'1100u);
-        CHECK_EQ(static_cast<std::uint64_t>(bit_two), 1u);
+        CHECK_EQ(static_cast<::std::uint64_t>(bit_two), 1u);
     }
 
     TEST_CASE("bit slice formats boolean values with boolean format")
@@ -600,11 +603,11 @@ TEST_SUITE("verilator_utils/wrapper")
         ::CData data{0u};
         ::verilator_utils::bit_slice<::CData> boolean_bit{data, 0, ::verilator_utils::data_format::boolean};
 
-        CHECK_EQ(boolean_bit.to_string(), "false");
-        CHECK_EQ(::std::format("{}"sv, boolean_bit), "false");
+        CHECK_EQ(boolean_bit.to_string(), "false"sv);
+        CHECK_EQ(::std::format("{}"sv, boolean_bit), "false"sv);
         boolean_bit = 1;
         CHECK_EQ(data, 1u);
-        CHECK_EQ(boolean_bit.to_string(), "true");
+        CHECK_EQ(boolean_bit.to_string(), "true"sv);
         CHECK(boolean_bit == ::verilator_utils::format_wrapper<bool>{true, 1, ::verilator_utils::data_format::boolean});
     }
 
@@ -688,13 +691,13 @@ TEST_SUITE("verilator_utils/wrapper")
         CHECK_EQ(unsigned_dump.width(), 1u);
         CHECK(::std::holds_alternative<::verilator_utils::data_format::dec_unsigned_t>(unsigned_dump.format()));
         CHECK(boolean_dump.value());
-        CHECK_EQ(boolean_dump.to_string(), "true");
+        CHECK_EQ(boolean_dump.to_string(), "true"sv);
         CHECK_EQ(width, 1u);
         CHECK(::std::holds_alternative<::verilator_utils::data_format::boolean_t>(format));
 
         boolean_bit = 0;
         CHECK(boolean_dump.value());
-        CHECK_EQ(boolean_dump.to_string(), "true");
+        CHECK_EQ(boolean_dump.to_string(), "true"sv);
     }
 
     TEST_CASE("bit slice reads and writes bits in every scalar data type")
@@ -720,7 +723,7 @@ TEST_SUITE("verilator_utils/wrapper")
         CHECK_EQ(static_cast<::std::uint64_t>(qdata_bit), 1u);
         qdata_bit = 0;
         CHECK_EQ(qdata, 0u);
-        CHECK_EQ(qdata_bit.to_string(), "0");
+        CHECK_EQ(qdata_bit.to_string(), "0"sv);
     }
 
     TEST_CASE("bit slice reads and writes wide data word boundaries")
@@ -740,8 +743,8 @@ TEST_SUITE("verilator_utils/wrapper")
 
         CHECK_EQ(data.at(0), 0x8000'0000u);
         CHECK_EQ(data.at(1), 0x0000'0001u);
-        CHECK_EQ(bit_thirty_one.to_string(), "1");
-        CHECK_EQ(bit_thirty_three.to_string(), "0");
+        CHECK_EQ(bit_thirty_one.to_string(), "1"sv);
+        CHECK_EQ(bit_thirty_three.to_string(), "0"sv);
     }
 
     TEST_CASE("vector slice reads scalar ranges and individual bits")
@@ -752,9 +755,9 @@ TEST_SUITE("verilator_utils/wrapper")
 
         CHECK_EQ(byte_slice.width(), 8u);
         CHECK_EQ(static_cast<::std::uint64_t>(byte_slice), 0x56u);
-        CHECK_EQ(byte_slice.to_string(), "0x56");
+        CHECK_EQ(byte_slice.to_string(), "0x56"sv);
         CHECK_EQ(static_cast<::std::uint64_t>(low_nibble), 0x8u);
-        CHECK_EQ(low_nibble.to_string(), "0x8");
+        CHECK_EQ(low_nibble.to_string(), "0x8"sv);
 
         CHECK_EQ(static_cast<::std::uint64_t>(byte_slice[0]), 0u);
         CHECK_EQ(static_cast<::std::uint64_t>(byte_slice[1]), 1u);
@@ -769,12 +772,12 @@ TEST_SUITE("verilator_utils/wrapper")
         const ::verilator_utils::vector_slice<::CData> signed_value{data, 8, ::verilator_utils::data_format::dec_signed};
 
         CHECK_EQ(binary.format().index(), 2u);
-        CHECK_EQ(binary.to_string(), "0b10100110");
-        CHECK_EQ(::std::format("{}"sv, binary), "0b10100110");
+        CHECK_EQ(binary.to_string(), "0b10100110"sv);
+        CHECK_EQ(::std::format("{}"sv, binary), "0b10100110"sv);
         CHECK_EQ(::std::get<::std::uint64_t>(binary.to_underlying()), 0xa6u);
-        CHECK_EQ(unsigned_value.to_string(), "166");
+        CHECK_EQ(unsigned_value.to_string(), "166"sv);
         CHECK_EQ(::std::get<::std::uint64_t>(unsigned_value.to_underlying()), 166u);
-        CHECK_EQ(signed_value.to_string(), "-90");
+        CHECK_EQ(signed_value.to_string(), "-90"sv);
         CHECK_EQ(::std::get<::std::int64_t>(signed_value.to_underlying()), -90);
     }
 
@@ -784,11 +787,11 @@ TEST_SUITE("verilator_utils/wrapper")
         ::verilator_utils::vector_slice<::CData> bool_value{data, 1, ::verilator_utils::data_format::boolean};
 
         CHECK_EQ(::std::get<bool>(bool_value.to_underlying()), true);
-        CHECK_EQ(bool_value.to_string(), "true");
-        CHECK_EQ(::std::format("{}"sv, bool_value), "true");
+        CHECK_EQ(bool_value.to_string(), "true"sv);
+        CHECK_EQ(::std::format("{}"sv, bool_value), "true"sv);
 
         data = 0;  // NOLINT(clang-analyzer-deadcode.DeadStores)
-        CHECK_EQ(bool_value.to_string(), "false");
+        CHECK_EQ(bool_value.to_string(), "false"sv);
     }
 
     TEST_CASE("vector slice formats floating point values")
@@ -804,10 +807,10 @@ TEST_SUITE("verilator_utils/wrapper")
                                                                        ::verilator_utils::data_format::real_float(true)};
 
         CHECK_EQ(::std::get<float>(float_value.to_underlying()), 1.5F);
-        CHECK_EQ(float_value.to_string(), "1.5");
+        CHECK_EQ(float_value.to_string(), "1.5"sv);
         CHECK_EQ(::std::get<double>(double_value.to_underlying()), -2.25);
-        CHECK_EQ(double_value.to_string(), "-2.25");
-        CHECK_EQ(hex_float_value.to_string(), "1.8p+0");
+        CHECK_EQ(double_value.to_string(), "-2.25"sv);
+        CHECK_EQ(hex_float_value.to_string(), "1.8p+0"sv);
     }
 
     TEST_CASE("vector slice formats fixed point values")
@@ -828,11 +831,11 @@ TEST_SUITE("verilator_utils/wrapper")
             ::verilator_utils::data_format::sign_mag_fixed_point(2, 1)};
 
         CHECK_EQ(::std::get<double>(unsigned_value.to_underlying()), 1.5);
-        CHECK_EQ(unsigned_value.to_string(), "1.5");
+        CHECK_EQ(unsigned_value.to_string(), "1.5"sv);
         CHECK_EQ(::std::get<double>(signed_value.to_underlying()), -1.0);
-        CHECK_EQ(signed_value.to_string(), "-1");
+        CHECK_EQ(signed_value.to_string(), "-1"sv);
         CHECK_EQ(::std::get<double>(sign_magnitude_value.to_underlying()), -2.5);
-        CHECK_EQ(sign_magnitude_value.to_string(), "-2.5");
+        CHECK_EQ(sign_magnitude_value.to_string(), "-2.5"sv);
     }
 
     TEST_CASE("vector slice dumps values represented by scalar formats")
@@ -865,28 +868,28 @@ TEST_SUITE("verilator_utils/wrapper")
         const auto boolean_dump{boolean_value.dump<bool>()};
 
         CHECK_EQ(unsigned_dump.value(), 166u);
-        CHECK_EQ(unsigned_dump.to_string(), "166");
+        CHECK_EQ(unsigned_dump.to_string(), "166"sv);
         CHECK_EQ(signed_dump.value(), -90);
-        CHECK_EQ(signed_dump.to_string(), "-90");
+        CHECK_EQ(signed_dump.to_string(), "-90"sv);
         CHECK_EQ(float_dump.value(), 1.5F);
-        CHECK_EQ(float_dump.to_string(), "1.5");
+        CHECK_EQ(float_dump.to_string(), "1.5"sv);
         CHECK_EQ(double_dump.value(), -2.25);
-        CHECK_EQ(double_dump.to_string(), "-2.25");
+        CHECK_EQ(double_dump.to_string(), "-2.25"sv);
         CHECK_EQ(fixed_point_dump.value(), 1.5);
-        CHECK_EQ(fixed_point_dump.to_string(), "1.5");
+        CHECK_EQ(fixed_point_dump.to_string(), "1.5"sv);
         CHECK(boolean_dump.value());
-        CHECK_EQ(boolean_dump.to_string(), "true");
+        CHECK_EQ(boolean_dump.to_string(), "true"sv);
 
         unsigned_data = 0;  // NOLINT(clang-analyzer-deadcode.DeadStores)
         CHECK_EQ(unsigned_dump.value(), 166u);
-        CHECK_EQ(unsigned_dump.to_string(), "166");
+        CHECK_EQ(unsigned_dump.to_string(), "166"sv);
     }
 
     TEST_CASE("vector slice formats FSM enum values and reports invalid states")
     {
         using enum_format = ::verilator_utils::data_format::fsm_enum_t;
         enum_format format{
-            {"idle", "start", "run"}
+            {::std::string{"idle"sv}, ::std::string{"start"sv}, ::std::string{"run"sv}}
         };
         ::CData valid_data{0b10u};
         ::CData invalid_data{0b11u};
@@ -895,36 +898,39 @@ TEST_SUITE("verilator_utils/wrapper")
 
         CHECK_EQ(::std::get<::std::uint64_t>(valid_value.to_underlying()), 2u);
         CHECK(valid_value.is_valid());
-        CHECK_EQ(valid_value.to_string(), "run");
-        CHECK_EQ(::std::format("{}"sv, valid_value), "run");
+        CHECK_EQ(valid_value.to_string(), "run"sv);
+        CHECK_EQ(::std::format("{}"sv, valid_value), "run"sv);
         CHECK_FALSE(invalid_value.is_valid());
-        CHECK_EQ(invalid_value.to_string(), "\"invalid enum: 3\"");
+        CHECK_EQ(invalid_value.to_string(), "\"invalid enum: 3\""sv);
     }
 
     TEST_CASE("FSM enum accepts minimum width for power of two state counts")
     {
         using enum_format = ::verilator_utils::data_format::fsm_enum_t;
         enum_format format{
-            {"idle", "read", "write", "done"}
+            {::std::string{"idle"sv}, ::std::string{"read"sv}, ::std::string{"write"sv}, ::std::string{"done"sv}}
         };
         ::CData data{0b11u};
         const ::verilator_utils::vector_slice<::CData> value{data, 2, format};
 
         CHECK_EQ(format.min_width(), 2u);
         CHECK(value.is_valid());
-        CHECK_EQ(value.to_string(), "done");
+        CHECK_EQ(value.to_string(), "done"sv);
     }
 
     TEST_CASE("FSM enum format is preserved by narrower nested slices")
     {
         using enum_format = ::verilator_utils::data_format::fsm_enum_t;
         ::CData data{0b101u};
-        const ::verilator_utils::vector_slice<::CData> value{data, 3, enum_format{{"idle", "read", "write", "done"}}};
+        const ::verilator_utils::vector_slice<::CData> value{
+            data,
+            3,
+            enum_format{{::std::string{"idle"sv}, ::std::string{"read"sv}, ::std::string{"write"sv}, ::std::string{"done"sv}}}};
         const auto nested{value[1, 0]};
 
         CHECK_EQ(nested.width(), 2u);
         CHECK(nested.is_valid());
-        CHECK_EQ(nested.to_string(), "read");
+        CHECK_EQ(nested.to_string(), "read"sv);
     }
 
     TEST_CASE("vector slice compares integer formats with underlying values")
@@ -1038,10 +1044,10 @@ TEST_SUITE("verilator_utils/wrapper")
 
         CHECK_EQ(converted.width(), 8u);
         CHECK(::std::holds_alternative<::verilator_utils::data_format::dec_unsigned_t>(converted.format()));
-        CHECK_EQ(converted.to_string(), "166");
+        CHECK_EQ(converted.to_string(), "166"sv);
         CHECK_EQ(nested.width(), 4u);
-        CHECK_EQ(nested.to_string(), "0x6");
-        CHECK_EQ(nested_with_format.to_string(), "6");
+        CHECK_EQ(nested.to_string(), "0x6"sv);
+        CHECK_EQ(nested_with_format.to_string(), "6"sv);
     }
 
     TEST_CASE("vector slice reads ranges from every scalar data type")
@@ -1056,11 +1062,11 @@ TEST_SUITE("verilator_utils/wrapper")
 
         CHECK_EQ(cdata_slice.width(), 4u);
         CHECK_EQ(static_cast<::std::uint64_t>(cdata_slice), 0xau);
-        CHECK_EQ(cdata_slice.to_string(), "0xa");
+        CHECK_EQ(cdata_slice.to_string(), "0xa"sv);
         CHECK_EQ(static_cast<::std::uint64_t>(sdata_slice), 0x2au);
-        CHECK_EQ(sdata_slice.to_string(), "0x2a");
+        CHECK_EQ(sdata_slice.to_string(), "0x2a"sv);
         CHECK_EQ(static_cast<::std::uint64_t>(qdata_slice), 0x67'89ab'cdu);
-        CHECK_EQ(qdata_slice.to_string(), "0x6789abcd");
+        CHECK_EQ(qdata_slice.to_string(), "0x6789abcd"sv);
     }
 
     TEST_CASE("vector slice reads wide ranges across words")
@@ -1075,15 +1081,15 @@ TEST_SUITE("verilator_utils/wrapper")
         auto high_value{static_cast<::VlWide<3>>(high_slice)};
 
         CHECK_EQ(full_slice.width(), 72u);
-        CHECK_EQ(full_slice.to_string(), "0xf00123456789abcdef");
+        CHECK_EQ(full_slice.to_string(), "0xf00123456789abcdef"sv);
         CHECK_EQ(full_value.at(0), 0x89ab'cdefu);
         CHECK_EQ(full_value.at(1), 0x0123'4567u);
         CHECK_EQ(full_value.at(2), 0x0000'00f0u);
         CHECK_EQ(cross_word_value.at(0), 0x678u);
         CHECK_EQ(cross_word_value.at(1), 0u);
-        CHECK_EQ(cross_word_slice.to_string(), "0x678");
+        CHECK_EQ(cross_word_slice.to_string(), "0x678"sv);
         CHECK_EQ(high_value.at(0), 0xf0u);
-        CHECK_EQ(high_slice.to_string(), "0xf0");
+        CHECK_EQ(high_slice.to_string(), "0xf0"sv);
         CHECK_EQ(static_cast<::std::uint64_t>(full_slice[32]), 1u);
         CHECK_EQ(static_cast<::VlWide<3>>(full_slice[35, 32]).at(0), 0x7u);
     }
@@ -1115,7 +1121,7 @@ TEST_SUITE("verilator_utils/wrapper")
         CHECK_EQ(data, 0xffff'ab00zu);
         CHECK_EQ(static_cast<::std::uint64_t>(byte_slice), 0xabu);
         CHECK_EQ(byte_slice, 0xabzu);
-        CHECK_EQ(byte_slice.to_string(), "0xab");
+        CHECK_EQ(byte_slice.to_string(), "0xab"sv);
 
         byte_slice = 0x00u;
         CHECK_EQ(data, 0xffff'0000u);
@@ -1130,7 +1136,7 @@ TEST_SUITE("verilator_utils/wrapper")
         lower_bits = 0x89ab'cdefu;
         CHECK_EQ(data, 0xffff'89ab'cdef'0000u);
         CHECK_EQ(lower_bits, 0x89ab'cdefzu);
-        CHECK_EQ(lower_bits.to_string(), "0x89abcdef");
+        CHECK_EQ(lower_bits.to_string(), "0x89abcdef"sv);
 
         ::verilator_utils::vector_slice<::QData> full_value{data, 64};
         full_value = 0x0123'4567'89ab'cdefu;
@@ -1168,7 +1174,7 @@ TEST_SUITE("verilator_utils/wrapper")
         CHECK_EQ(data.at(0), 0xbcde'ffffu);
         CHECK_EQ(data.at(1), 0x0012'389au);
         CHECK_EQ(data.at(2), 0x0000'00f0u);
-        CHECK_EQ(middle_bits.to_string(), "0x00012389abcdef");
+        CHECK_EQ(middle_bits.to_string(), "0x00012389abcdef"sv);
     }
 
     TEST_CASE("vector slice assigns from another scalar slice")
@@ -1246,7 +1252,7 @@ TEST_SUITE("verilator_utils/wrapper")
         CHECK_EQ(destination.at(0), 0xabcd'efffu);
         CHECK_EQ(destination.at(1), 0xff01'2389u);
         CHECK_EQ(destination_bits, source_bits);
-        CHECK_EQ(destination_bits.to_string(), "0x012389abcdef");
+        CHECK_EQ(destination_bits.to_string(), "0x012389abcdef"sv);
     }
 
     TEST_CASE("vector slice assigns wide slice into scalar slice")
@@ -1260,7 +1266,7 @@ TEST_SUITE("verilator_utils/wrapper")
 
         CHECK_EQ(destination, 0xffff'0123'89ab'cdefu);
         CHECK_EQ(destination_bits, source_bits);
-        CHECK_EQ(destination_bits.to_string(), "0x012389abcdef");
+        CHECK_EQ(destination_bits.to_string(), "0x012389abcdef"sv);
     }
 
     TEST_CASE("unpacked array exposes sliced elements as span and supports assignment")
@@ -1285,9 +1291,9 @@ TEST_SUITE("verilator_utils/wrapper")
         CHECK_EQ(data[2], 0xefu);
         CHECK_EQ(wrapper.span().size(), 3u);
         CHECK_EQ(wrapper, ::std::span<::std::uint64_t, 3>{values});
-        CHECK_EQ(wrapper.to_string(), "[0xab, 0xcd, 0xef]");
-        static_assert(::std::formattable<verilator_utils::vector_slice<unsigned char>, char>);
-        CHECK_EQ(::std::format("{}"sv, wrapper), "[0xab, 0xcd, 0xef]");
+        CHECK_EQ(wrapper.to_string(), "[0xab, 0xcd, 0xef]"sv);
+        static_assert(::std::formattable<::verilator_utils::vector_slice<unsigned char>, char>);
+        CHECK_EQ(::std::format("{}"sv, wrapper), "[0xab, 0xcd, 0xef]"sv);
     }
 
     TEST_CASE("unpacked array propagates element format")
@@ -1300,8 +1306,8 @@ TEST_SUITE("verilator_utils/wrapper")
         CHECK(::std::holds_alternative<::verilator_utils::data_format::dec_unsigned_t>(wrapper[0].format()));
         CHECK_EQ(width, 8u);
         CHECK(::std::holds_alternative<::verilator_utils::data_format::dec_unsigned_t>(format));
-        CHECK_EQ(wrapper.to_string(), "[10, 11, 12]");
-        CHECK_EQ(::std::format("{}"sv, wrapper), "[10, 11, 12]");
+        CHECK_EQ(wrapper.to_string(), "[10, 11, 12]"sv);
+        CHECK_EQ(::std::format("{}"sv, wrapper), "[10, 11, 12]"sv);
     }
 
     TEST_CASE("unpacked array supports wide elements and wrapper copy")
@@ -1320,8 +1326,8 @@ TEST_SUITE("verilator_utils/wrapper")
         CHECK_EQ(destination_data[1].at(0), 0x7654'3210u);
         CHECK_EQ(destination_data[1].at(1), 0x0000'fedcu);
         CHECK_EQ(destination, source);
-        CHECK_EQ(destination.to_string(), "[0x012389abcdef, 0xfedc76543210]");
-        CHECK_EQ(::std::format("{}"sv, destination), "[0x012389abcdef, 0xfedc76543210]");
+        CHECK_EQ(destination.to_string(), "[0x012389abcdef, 0xfedc76543210]"sv);
+        CHECK_EQ(::std::format("{}"sv, destination), "[0x012389abcdef, 0xfedc76543210]"sv);
     }
 
     TEST_CASE("make unpacked array recursively wraps multidimensional arrays")
@@ -1354,7 +1360,7 @@ TEST_SUITE("verilator_utils/wrapper")
             {{1, 2}, {3, 4}}
         };
         auto wrapper2{::verilator_utils::make_unpacked_array(data2, 4)};
-        CHECK_EQ(::std::format("{}"sv, wrapper2), "[[0x1, 0x2], [0x3, 0x4]]");
+        CHECK_EQ(::std::format("{}"sv, wrapper2), "[[0x1, 0x2], [0x3, 0x4]]"sv);
     }
 
     TEST_CASE("format wrapper rejects width exceeding storage capacity")
@@ -1582,7 +1588,7 @@ TEST_SUITE("verilator_utils/wrapper")
         // 十六进制格式的打包表示就是std::uint64_t本身，转换应当是无操作的
         const ::verilator_utils::format_wrapper<::std::uint64_t> wrapped{0x2au, 8, ::verilator_utils::data_format::hex};
         CHECK_EQ(wrapped.to_verilator(), 0x2au);
-        CHECK_EQ(wrapped.to_string(), "0x2a");
+        CHECK_EQ(wrapped.to_string(), "0x2a"sv);
 
         ::CData data{0xa6u};
         const ::verilator_utils::vector_slice<::CData> slice{data, 7, 0};
@@ -1596,16 +1602,16 @@ TEST_SUITE("verilator_utils/wrapper")
         const ::verilator_utils::bit_slice<::CData> hex_bit{data, 0, ::verilator_utils::data_format::hex};
         const ::verilator_utils::bit_slice<::CData> bin_bit{data, 0, ::verilator_utils::data_format::bin};
 
-        CHECK_EQ(hex_bit.to_string(), "0x1");
-        CHECK_EQ(bin_bit.to_string(), "0b1");
-        CHECK_EQ(::std::format("{}"sv, hex_bit), "0x1");
+        CHECK_EQ(hex_bit.to_string(), "0x1"sv);
+        CHECK_EQ(bin_bit.to_string(), "0b1"sv);
+        CHECK_EQ(::std::format("{}"sv, hex_bit), "0x1"sv);
 
         // 位值为0时同样渲染进制前缀
         ::CData zero_data{0u};
         const ::verilator_utils::bit_slice<::CData> zero_hex_bit{zero_data, 0, ::verilator_utils::data_format::hex};
         const ::verilator_utils::bit_slice<::CData> zero_bin_bit{zero_data, 0, ::verilator_utils::data_format::bin};
-        CHECK_EQ(zero_hex_bit.to_string(), "0x0");
-        CHECK_EQ(zero_bin_bit.to_string(), "0b0");
+        CHECK_EQ(zero_hex_bit.to_string(), "0x0"sv);
+        CHECK_EQ(zero_bin_bit.to_string(), "0b0"sv);
     }
 
     TEST_CASE("wide binary format renders every word below the most significant one")
@@ -1614,7 +1620,7 @@ TEST_SUITE("verilator_utils/wrapper")
         const ::VlWide<3> wide_data{0x89ab'cdefu, 0x0123'4567u, 0x0000'00f0u};
         const ::verilator_utils::format_wrapper<::VlWide<3>> value{wide_data, 80, ::verilator_utils::data_format::bin};
 
-        CHECK_EQ(value.to_string(), ::std::format("0b{:016b}{:032b}{:032b}", 0x00f0u, 0x0123'4567u, 0x89ab'cdefu));
+        CHECK_EQ(value.to_string(), ::std::format("0b{:016b}{:032b}{:032b}"sv, 0x00f0u, 0x0123'4567u, 0x89ab'cdefu));
         CHECK_EQ(::std::format("{}"sv, value), value.to_string());
     }
 

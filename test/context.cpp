@@ -135,7 +135,7 @@ namespace
     {
         CAPTURE(speed_str);
         parsed_speed parsed{};
-        REQUIRE_MESSAGE(parse_speed(speed_str, parsed), "速度字符串应当为\"数值+单位+/s\"的形式");
+        REQUIRE_MESSAGE(parse_speed(speed_str, parsed), "速度字符串应当为\"数值+单位+/s\"的形式"sv);
         return parsed;
     }
 
@@ -337,15 +337,15 @@ TEST_SUITE("verilator_utils/context")
     {
         stats_fixture fixture{};
         const auto stats{fixture.advance(250_ns)};
-        const auto text{::std::format("{}", stats)};
+        const auto text{::std::format("{}"sv, stats)};
 
-        CHECK_EQ(stats.stimulator, ::std::format("{} {}", VERILATOR_PRODUCT, VERILATOR_VERSION));
-        CHECK(text.starts_with(::std::format("- 仿真器: {}\n", stats.stimulator)));
-        CHECK(text.contains(::std::format("- 仿真时间: {} 挂钟时间: {:.3f}s 仿真速度: {}\n",
+        CHECK_EQ(stats.stimulator, ::std::format("{} {}"sv, VERILATOR_PRODUCT, VERILATOR_VERSION));
+        CHECK(text.starts_with(::std::format("- 仿真器: {}\n"sv, stats.stimulator)));
+        CHECK(text.contains(::std::format("- 仿真时间: {} 挂钟时间: {:.3f}s 仿真速度: {}\n"sv,
                                           stats.simtime_str,
                                           stats.walltime,
                                           stats.speed_str)));
-        CHECK(text.ends_with(::std::format("- CPU时间: {:.3f}s 并发线程数: {} 内存峰值: {:.3f}MB",
+        CHECK(text.ends_with(::std::format("- CPU时间: {:.3f}s 并发线程数: {} 内存峰值: {:.3f}MB"sv,
                                            stats.cputime,
                                            stats.threads,
                                            stats.memory_peak)));
@@ -359,7 +359,7 @@ TEST_SUITE("verilator_utils/context")
 
         // 使用vformat绕过编译期的格式串检查，以校验运行期的解析行为
         const auto format_with_specifier{[&](const ::verilator_utils::dut_context_stats& value) {
-            return ::std::vformat("{:>20}", ::std::make_format_args(value));
+            return ::std::vformat("{:>20}"sv, ::std::make_format_args(value));
         }};
         CHECK_THROWS_AS(format_with_specifier(stats), ::std::format_error);
     }
@@ -370,7 +370,7 @@ TEST_SUITE("verilator_utils/context")
         const auto stats{fixture.advance(1_ns)};
         const auto converted{::doctest::StringMaker<::verilator_utils::dut_context_stats>::convert(stats)};
 
-        CHECK_EQ(::std::string{converted.c_str()}, ::std::format("\n{}", stats));
+        CHECK_EQ(::std::string{converted.c_str()}, ::std::format("\n{}"sv, stats));
     }
 
     TEST_CASE("random seed is logged to the test framework when the constructed context unwinds with an exception")
@@ -384,7 +384,7 @@ TEST_SUITE("verilator_utils/context")
             stats_context ctx{};
             // 构造dut_context即把记录随机种子的上下文作用域注册到doctest，无需调用seed()
             expected_seed = static_cast<::std::size_t>(ctx.context().randSeed());
-            throw ::std::runtime_error{"模拟断言失败时的栈展开"};
+            throw ::std::runtime_error{::std::string{"模拟断言失败时的栈展开"sv}};
         }
         catch(const ::std::runtime_error&)
         {
@@ -398,7 +398,7 @@ TEST_SUITE("verilator_utils/context")
         const auto* contexts{::doctest::IReporter::get_stringified_contexts()};
         REQUIRE_NE(contexts, nullptr);
         const ::std::span<const ::doctest::String> logged{contexts, static_cast<::std::size_t>(stringified_after)};
-        CHECK_EQ(::std::string_view{logged.back().c_str()}, ::std::format("verilator_random_seed := {}", expected_seed));
+        CHECK_EQ(::std::string_view{logged.back().c_str()}, ::std::format("verilator_random_seed := {}"sv, expected_seed));
     }
 
     TEST_CASE("random seed accessor returns the context seed without registering additional scopes")
@@ -480,7 +480,7 @@ TEST_SUITE("verilator_utils/context")
             stats_context original{};
             expected_seed = original.seed();
             const stats_context moved{::std::move(original)};
-            throw ::std::runtime_error{"模拟移动后断言失败时的栈展开"};
+            throw ::std::runtime_error{::std::string{"模拟移动后断言失败时的栈展开"sv}};
         }
         catch(const ::std::runtime_error&)
         {
@@ -494,7 +494,7 @@ TEST_SUITE("verilator_utils/context")
         const auto* contexts{::doctest::IReporter::get_stringified_contexts()};
         REQUIRE_NE(contexts, nullptr);
         const ::std::span<const ::doctest::String> logged{contexts, static_cast<::std::size_t>(stringified_after)};
-        CHECK_EQ(::std::string_view{logged.back().c_str()}, ::std::format("verilator_random_seed := {}", expected_seed));
+        CHECK_EQ(::std::string_view{logged.back().c_str()}, ::std::format("verilator_random_seed := {}"sv, expected_seed));
     }
 
     // --- 随机复位模式 (rand_reset) ---
@@ -602,12 +602,12 @@ TEST_SUITE("verilator_utils/context")
     {
         stats_fixture fixture{{.quiet = true}};
         const auto stats{fixture.advance(250_ns)};
-        const auto text{::std::format("{}", stats)};
+        const auto text{::std::format("{}"sv, stats)};
 
-        CHECK(text.starts_with(::std::format("- 仿真器: {}\n", stats.stimulator)));
+        CHECK(text.starts_with(::std::format("- 仿真器: {}\n"sv, stats.stimulator)));
         CHECK(text.contains("- 仿真时间: 250ns 挂钟时间: 不可用 仿真速度: 不可用\n"sv));
         CHECK(text.ends_with(
-            ::std::format("- CPU时间: 不可用 并发线程数: {} 内存峰值: {:.3f}MB", stats.threads, stats.memory_peak)));
+            ::std::format("- CPU时间: 不可用 并发线程数: {} 内存峰值: {:.3f}MB"sv, stats.threads, stats.memory_peak)));
         CHECK_EQ(static_cast<::std::size_t>(::std::ranges::count(text, '\n')), 2zu);
     }
 
@@ -649,7 +649,7 @@ TEST_SUITE("verilator_utils/context")
 
     TEST_CASE("coverage data file is written when the simulation has started")
     {
-        const auto coverage_file{::std::filesystem::temp_directory_path() / "verilator_utils_context_coverage.dat"};
+        const auto coverage_file{::std::filesystem::temp_directory_path() / "verilator_utils_context_coverage.dat"sv};
         ::std::filesystem::remove(coverage_file);
         const auto base_name{(coverage_file.parent_path() / coverage_file.stem()).native()};
 
@@ -669,7 +669,7 @@ TEST_SUITE("verilator_utils/context")
 
     TEST_CASE("coverage data file is not written when coverage recording is disabled")
     {
-        const auto coverage_file{::std::filesystem::temp_directory_path() / "verilator_utils_context_no_coverage.dat"};
+        const auto coverage_file{::std::filesystem::temp_directory_path() / "verilator_utils_context_no_coverage.dat"sv};
         ::std::filesystem::remove(coverage_file);
         const auto base_name{(coverage_file.parent_path() / coverage_file.stem()).native()};
 
@@ -684,7 +684,7 @@ TEST_SUITE("verilator_utils/context")
 
     TEST_CASE("coverage data file is not written when the simulation never starts")
     {
-        const auto coverage_file{::std::filesystem::temp_directory_path() / "verilator_utils_context_not_started.dat"};
+        const auto coverage_file{::std::filesystem::temp_directory_path() / "verilator_utils_context_not_started.dat"sv};
         ::std::filesystem::remove(coverage_file);
         const auto base_name{(coverage_file.parent_path() / coverage_file.stem()).native()};
 
@@ -702,7 +702,7 @@ TEST_SUITE("verilator_utils/context")
 
     TEST_CASE("coverage recording can be toggled after construction")
     {
-        const auto coverage_file{::std::filesystem::temp_directory_path() / "verilator_utils_context_toggle.dat"};
+        const auto coverage_file{::std::filesystem::temp_directory_path() / "verilator_utils_context_toggle.dat"sv};
         ::std::filesystem::remove(coverage_file);
         const auto base_name{(coverage_file.parent_path() / coverage_file.stem()).native()};
 
@@ -740,7 +740,7 @@ TEST_SUITE("verilator_utils/context")
 
     TEST_CASE("context without coverage support reports coverage as disabled and writes no coverage file")
     {
-        const auto coverage_file{::std::filesystem::temp_directory_path() / "verilator_utils_context_no_coverage_support.dat"};
+        const auto coverage_file{::std::filesystem::temp_directory_path() / "verilator_utils_context_no_coverage_support.dat"sv};
         ::std::filesystem::remove(coverage_file);
         const auto base_name{(coverage_file.parent_path() / coverage_file.stem()).native()};
 

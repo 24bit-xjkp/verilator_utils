@@ -37,9 +37,9 @@ struct verilator_version_t
         const char* iter{version.begin()};
         const char* end{version.end()};
         const auto result{::std::from_chars(iter, end, major)};
-        if(!result || *result.ptr != '.') { throw ::std::invalid_argument{"版本解析失败"}; }
+        if(!result || *result.ptr != '.') { throw ::std::invalid_argument{::std::string{"版本解析失败"sv}}; }
         iter = ::std::next(result.ptr, 1);
-        if(!::std::from_chars(iter, end, minor)) { throw ::std::invalid_argument{"版本解析失败"}; }
+        if(!::std::from_chars(iter, end, minor)) { throw ::std::invalid_argument{::std::string{"版本解析失败"sv}}; }
     }
 
     constexpr friend bool operator== (verilator_version_t lhs, verilator_version_t rhs) noexcept = default;

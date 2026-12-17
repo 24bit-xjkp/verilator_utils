@@ -394,15 +394,15 @@ TEST_SUITE("verilator_utils/utils")
     {
         using enum_t = ::verilator_utils::data_format::fsm_enum_t;
         const enum_t empty{};
-        const enum_t single_state{{"idle"}};
+        const enum_t single_state{{::std::string{"idle"sv}}};
         const enum_t two_states{
-            {"idle", "run"}
+            {::std::string{"idle"sv}, ::std::string{"run"sv}}
         };
         const enum_t three_states{
-            {"idle", "run", "stop"}
+            {::std::string{"idle"sv}, ::std::string{"run"sv}, ::std::string{"stop"sv}}
         };
         const enum_t five_states{
-            {"s0", "s1", "s2", "s3", "s4"}
+            {::std::string{"s0"sv}, ::std::string{"s1"sv}, ::std::string{"s2"sv}, ::std::string{"s3"sv}, ::std::string{"s4"sv}}
         };
 
         // 空列表与单状态列表只需要一位

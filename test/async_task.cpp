@@ -40,7 +40,7 @@ namespace
         }
         catch(...)
         {
-            return "non-standard";
+            return ::std::string{"non-standard"sv};
         }
     }
 }  // namespace
@@ -51,7 +51,7 @@ TEST_SUITE("verilator_utils/async_task")
 
     TEST_CASE("async_task created inside a coroutine resumes its parent and propagates exceptions")
     {
-        scheduler_fixture fixture{};
+        ::scheduler_fixture fixture{};
         auto scheduler{fixture.make_scheduler()};
         bool completed{};
         bool caught_original{};
@@ -61,7 +61,7 @@ TEST_SUITE("verilator_utils/async_task")
         const auto failing_child{
             [] -> ::verilator_utils::task<void> {
                 co_await ::verilator_utils::wait_time(1_ps);
-                throw ::std::runtime_error{"async child failure"};
+                throw ::std::runtime_error{::std::string{"async child failure"sv}};
             },
         };
 
@@ -98,7 +98,7 @@ TEST_SUITE("verilator_utils/async_task")
 
     TEST_CASE("uncaught async task exception is wrapped with the coroutine stack trace at the root")
     {
-        scheduler_fixture fixture{};
+        ::scheduler_fixture fixture{};
         auto scheduler{fixture.make_scheduler()};
         ::verilator_utils::task<void>::handle_t child_handle{};
         bool wrapped{};
@@ -108,7 +108,7 @@ TEST_SUITE("verilator_utils/async_task")
         const auto child_lambda{
             [] -> ::verilator_utils::task<void> {
                 co_await ::verilator_utils::wait_time(1_ps);
-                throw ::std::runtime_error{"async task failure"};
+                throw ::std::runtime_error{::std::string{"async task failure"sv}};
             },
         };
 
@@ -146,7 +146,7 @@ TEST_SUITE("verilator_utils/async_task")
 
     TEST_CASE("async_task reports coroutine ownership and completion state")
     {
-        scheduler_fixture fixture{};
+        ::scheduler_fixture fixture{};
         auto scheduler{fixture.make_scheduler()};
         bool parent_finished{};
 
@@ -180,7 +180,7 @@ TEST_SUITE("verilator_utils/async_task")
 
     TEST_CASE("async_task accessors reject a task that no longer owns a coroutine")
     {
-        scheduler_fixture fixture{};
+        ::scheduler_fixture fixture{};
         auto scheduler{fixture.make_scheduler()};
         bool move_checked{};
         bool await_checked{};
@@ -234,9 +234,9 @@ TEST_SUITE("verilator_utils/async_task")
 
     TEST_CASE("async_task rejects a task bound to a different scheduler")
     {
-        scheduler_fixture fixture{};
+        ::scheduler_fixture fixture{};
         auto scheduler{fixture.make_scheduler()};
-        scheduler_fixture other_fixture{};
+        ::scheduler_fixture other_fixture{};
         auto other_scheduler{other_fixture.make_scheduler()};
 
         const auto parent{[] -> ::verilator_utils::task<void> { co_return; }()};
@@ -251,7 +251,7 @@ TEST_SUITE("verilator_utils/async_task")
 
     TEST_CASE("async_task accepts a task with no scheduler or the parent scheduler")
     {
-        scheduler_fixture fixture{};
+        ::scheduler_fixture fixture{};
         auto scheduler{fixture.make_scheduler()};
 
         const auto parent{[] -> ::verilator_utils::task<void> { co_return; }()};
@@ -267,7 +267,7 @@ TEST_SUITE("verilator_utils/async_task")
 
     TEST_CASE("canceling an async task before it starts skips its coroutine body")
     {
-        scheduler_fixture fixture{};
+        ::scheduler_fixture fixture{};
         auto scheduler{fixture.make_scheduler()};
         bool child_body_ran{};
         bool parent_caught{};
@@ -316,7 +316,7 @@ TEST_SUITE("verilator_utils/async_task")
     TEST_CASE("canceling a suspended async task drops the remainder of its body")
     {
         ::std::size_t destroyed{};
-        scheduler_fixture fixture{};
+        ::scheduler_fixture fixture{};
         auto scheduler{fixture.make_scheduler()};
         bool child_started{};
         bool resumed_after_wait{};
@@ -325,7 +325,7 @@ TEST_SUITE("verilator_utils/async_task")
 
         const auto child_lambda{
             [&] -> ::verilator_utils::task<void> {
-                const frame_destruction_counter counter{&destroyed};
+                const ::frame_destruction_counter counter{&destroyed};
                 child_started = true;
                 co_await ::verilator_utils::wait_time(5_ps);
                 resumed_after_wait = true;
@@ -379,14 +379,14 @@ TEST_SUITE("verilator_utils/async_task")
     TEST_CASE("uncaught async task cancellation propagates out of the scheduler")
     {
         ::std::size_t destroyed{};
-        scheduler_fixture fixture{};
+        ::scheduler_fixture fixture{};
         auto scheduler{fixture.make_scheduler()};
         bool resumed_after_wait{};
         ::verilator_utils::task<void>::promise_type* child_promise{};
 
         const auto child_lambda{
             [&] -> ::verilator_utils::task<void> {
-                const frame_destruction_counter counter{&destroyed};
+                const ::frame_destruction_counter counter{&destroyed};
                 child_promise = ::std::addressof(
                     (co_await ::verilator_utils::handle<::verilator_utils::task<void>::promise_type>()).promise());
                 co_await ::verilator_utils::wait_time(5_ps);
@@ -422,7 +422,7 @@ TEST_SUITE("verilator_utils/async_task")
 
     TEST_CASE("spawn_pool join_all collects the cancellation of a canceled child")
     {
-        scheduler_fixture fixture{};
+        ::scheduler_fixture fixture{};
         auto scheduler{fixture.make_scheduler()};
         ::verilator_utils::task<void>::promise_type* canceled_promise{};
         bool survivor_finished{};
@@ -489,11 +489,11 @@ TEST_SUITE("verilator_utils/async_task")
     {
         ::std::size_t destroyed{};
         {
-            scheduler_fixture fixture{};
+            ::scheduler_fixture fixture{};
             auto scheduler{fixture.make_scheduler()};
             ::verilator_utils::event event{};
             const auto make_waiter{[&] -> ::verilator_utils::task<void> {
-                const frame_destruction_counter counter{&destroyed};
+                const ::frame_destruction_counter counter{&destroyed};
                 co_await event;
             }};
 
@@ -515,9 +515,9 @@ TEST_SUITE("verilator_utils/async_task")
 
     TEST_CASE("awaiting an async child records the parent suspend point")
     {
-        scheduler_fixture fixture{};
+        ::scheduler_fixture fixture{};
         auto scheduler{fixture.make_scheduler()};
-        signal_state signal{};
+        ::signal_state signal{};
 
         const auto child_lambda{
             [&] -> ::verilator_utils::task<void> {
@@ -549,7 +549,7 @@ TEST_SUITE("verilator_utils/async_task")
 
     TEST_CASE("spawn_pool rejects a task that does not carry a coroutine")
     {
-        scheduler_fixture fixture{};
+        ::scheduler_fixture fixture{};
         auto scheduler{fixture.make_scheduler()};
         bool rejected{};
         bool joined{};
@@ -591,7 +591,7 @@ TEST_SUITE("verilator_utils/async_task")
 
     TEST_CASE("spawn_pool join_all waits for every child and collects exceptions")
     {
-        scheduler_fixture fixture{};
+        ::scheduler_fixture fixture{};
         auto scheduler{fixture.make_scheduler()};
         bool joined{};
         bool successful_child_completed{};
@@ -609,13 +609,13 @@ TEST_SUITE("verilator_utils/async_task")
         const auto first_failing_child{
             [] -> ::verilator_utils::task<void> {
                 co_await ::verilator_utils::wait_time(2_ps);
-                throw ::std::runtime_error{"first failure"};
+                throw ::std::runtime_error{::std::string{"first failure"sv}};
             },
         };
         const auto second_failing_child{
             [] -> ::verilator_utils::task<void> {
                 co_await ::verilator_utils::wait_time(1_ps);
-                throw ::std::logic_error{"second failure"};
+                throw ::std::logic_error{::std::string{"second failure"sv}};
             },
         };
 
@@ -655,7 +655,7 @@ TEST_SUITE("verilator_utils/async_task")
 
     TEST_CASE("spawn_pool join_all reports an exception message longer than the format buffer")
     {
-        scheduler_fixture fixture{};
+        ::scheduler_fixture fixture{};
         auto scheduler{fixture.make_scheduler()};
         // 消息长度跨越格式化缓冲区的容量，用于回归长消息的拼接路径
         const ::std::string failure(300, 'x');
@@ -686,14 +686,14 @@ TEST_SUITE("verilator_utils/async_task")
         scheduler.add_task(parent());
         scheduler.loop_until_finish();
         CHECK(caught);
-        CHECK_EQ(message, ::std::format("1: {}\n", failure));
+        CHECK_EQ(message, ::std::format("1: {}\n"sv, failure));
     }
 
     TEST_CASE("spawn_pool join_all exception is catchable as std::exception")
     {
         static_assert(::std::derived_from<::verilator_utils::spawn_pool::join_all_exception, ::std::exception>);
 
-        scheduler_fixture fixture{};
+        ::scheduler_fixture fixture{};
         auto scheduler{fixture.make_scheduler()};
         bool caught_as_join_all{};
         ::std::size_t exception_count{};
@@ -702,7 +702,7 @@ TEST_SUITE("verilator_utils/async_task")
         const auto failing_child{
             [] -> ::verilator_utils::task<void> {
                 co_await ::verilator_utils::wait_time(1_ps);
-                throw ::std::runtime_error{"single failure"};
+                throw ::std::runtime_error{::std::string{"single failure"sv}};
             },
         };
 
@@ -739,7 +739,7 @@ TEST_SUITE("verilator_utils/async_task")
 
     TEST_CASE("spawn_pool join_all describes non-standard exceptions as unknown")
     {
-        scheduler_fixture fixture{};
+        ::scheduler_fixture fixture{};
         auto scheduler{fixture.make_scheduler()};
         bool non_standard_rethrown{};
         ::std::size_t exception_count{};
@@ -792,7 +792,7 @@ TEST_SUITE("verilator_utils/async_task")
 
     TEST_CASE("spawn_pool join_any removes the completed child regardless of position")
     {
-        scheduler_fixture fixture{};
+        ::scheduler_fixture fixture{};
         auto scheduler{fixture.make_scheduler()};
         ::std::vector<int> completed;
         bool joined{};
@@ -828,7 +828,7 @@ TEST_SUITE("verilator_utils/async_task")
 
     TEST_CASE("spawn_pool join_any reports the cancellation of a canceled child")
     {
-        scheduler_fixture fixture{};
+        ::scheduler_fixture fixture{};
         auto scheduler{fixture.make_scheduler()};
         ::verilator_utils::task<void>::promise_type* canceled_promise{};
         bool cancel_caught{};
@@ -887,14 +887,14 @@ TEST_SUITE("verilator_utils/async_task")
     {
         ::std::size_t destroyed{};
         {
-            scheduler_fixture fixture{};
+            ::scheduler_fixture fixture{};
             auto scheduler{fixture.make_scheduler()};
             const auto parent_lambda{[&] -> ::verilator_utils::task<void> {
-                const frame_destruction_counter pool_counter{&destroyed};
+                const ::frame_destruction_counter pool_counter{&destroyed};
                 auto pool{co_await ::verilator_utils::spawn_pool()};
                 ::verilator_utils::event event{};
                 const auto subtask{[&] -> ::verilator_utils::task<void> {
-                    const frame_destruction_counter subtask_counter{&destroyed};
+                    const ::frame_destruction_counter subtask_counter{&destroyed};
                     co_await event;
                 }};
                 pool.add_task(subtask());
@@ -913,7 +913,7 @@ TEST_SUITE("verilator_utils/async_task")
         ::std::size_t destroyed{};
         const auto just_wait{
             [&] -> ::verilator_utils::task<void> {
-                const frame_destruction_counter counter{&destroyed};
+                const ::frame_destruction_counter counter{&destroyed};
                 co_await ::verilator_utils::wait_time(1_ns);
             },
         };
@@ -960,7 +960,7 @@ TEST_SUITE("verilator_utils/async_task")
                 auto pool{co_await ::verilator_utils::spawn_pool()};
                 ::verilator_utils::event event{};
                 const auto subtask{[&] -> ::verilator_utils::task<void> {
-                    const frame_destruction_counter counter{&destroyed};
+                    const ::frame_destruction_counter counter{&destroyed};
                     co_await event;
                 }};
                 pool.add_task(subtask());
@@ -969,7 +969,7 @@ TEST_SUITE("verilator_utils/async_task")
             },
         };
         {
-            scheduler_fixture fixture{};
+            ::scheduler_fixture fixture{};
             auto scheduler{fixture.make_scheduler()};
             scheduler.add_task(join_none_parent());
             scheduler.add_task(join_all_parent());
@@ -985,21 +985,21 @@ TEST_SUITE("verilator_utils/async_task")
 
     TEST_CASE("co_await add_task schedules another root task in the same evaluation round")
     {
-        scheduler_fixture fixture{};
+        ::scheduler_fixture fixture{};
         auto scheduler{fixture.make_scheduler()};
         ::std::vector<::std::string> order{};
 
         const auto child_lambda{
             [&] -> ::verilator_utils::task<void> {
-                order.emplace_back("child");
+                order.emplace_back("child"sv);
                 co_return;
             },
         };
         const auto parent_lambda{
             [&] -> ::verilator_utils::task<void> {
-                order.emplace_back("parent");
+                order.emplace_back("parent"sv);
                 co_await ::verilator_utils::add_task(child_lambda());
-                order.emplace_back("parent-finished");
+                order.emplace_back("parent-finished"sv);
             },
         };
 
@@ -1007,6 +1007,9 @@ TEST_SUITE("verilator_utils/async_task")
         scheduler.loop_until_finish();
 
         // add_task不挂起父协程：父协程先执行完，新加入的任务在同一轮评估中被执行
-        CHECK_EQ(order, (::std::vector<::std::string>{"parent", "parent-finished", "child"}));
+        CHECK_EQ(order,
+                 (::std::vector<::std::string>{::std::string{"parent"sv},
+                                               ::std::string{"parent-finished"sv},
+                                               ::std::string{"child"sv}}));
     }
 }

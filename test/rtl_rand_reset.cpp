@@ -6,16 +6,16 @@ import verilator_utils.full;
 
 namespace
 {
-    using namespace verilator_utils;
-    using dut_t = unit_test_rtl_rand_reset_verilator;
+    using namespace ::verilator_utils;
+    using dut_t = ::unit_test_rtl_rand_reset_verilator;
     using dut_context_t = dut_context<dut_t, VERILATOR_TRACER>;
     using enum dut_context_option::rand_reset_enum;
 
     struct port_t
     {
-        bit_slice<CData> clk;
-        bit_slice<CData> rst;
-        vector_slice<SData> out;
+        bit_slice<::CData> clk;
+        bit_slice<::CData> rst;
+        vector_slice<::SData> out;
 
         explicit port_t(dut_t& dut) : clk{dut.clk}, rst{dut.rst}, out{dut.out, 16} {}
     };
@@ -31,13 +31,13 @@ namespace
              .argv = nullptr}
         };
         const port_t port{ctx.dut()};
-        return std::pair{std::move(ctx), port};
+        return ::std::pair{::std::move(ctx), port};
     }
 
     constexpr auto all_zeros{0zu};
     constexpr auto all_ones{0xffffzu};
 
-    void do_check(dut_context_t& ctx, port_t& port, std::function_ref<void()> reset_check)
+    void do_check(dut_context_t& ctx, port_t& port, ::std::function_ref<void()> reset_check)
     {
         const auto do_verify{[&] -> task<void> {
             reset_check();

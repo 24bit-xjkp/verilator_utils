@@ -54,14 +54,14 @@ namespace
     ::verilator_utils::task<void> throwing_child(::verilator_utils::task<void>::handle_t& self_handle)
     {
         self_handle = co_await ::verilator_utils::handle<::verilator_utils::task<void>::promise_type>();
-        throw ::std::runtime_error{"nested failure"};
+        throw ::std::runtime_error{::std::string{"nested failure"sv}};
     }
 
     /// 抛出异常的孙协程：记录自身协程柄后抛出异常
     ::verilator_utils::task<void> throwing_grandchild(::verilator_utils::task<void>::handle_t& self_handle)
     {
         self_handle = co_await ::verilator_utils::handle<::verilator_utils::task<void>::promise_type>();
-        throw ::std::runtime_error{"nested failure"};
+        throw ::std::runtime_error{::std::string{"nested failure"sv}};
     }
 
     /// 子协程：记录自身协程柄并等待会抛出异常的孙协程
@@ -96,7 +96,7 @@ namespace
             // 子协程的异常已被处理，其栈回溯条目不应再被父协程的新异常沿用
             child_exception_handled = true;
         }
-        throw ::std::logic_error{"new failure from parent"};
+        throw ::std::logic_error{::std::string{"new failure from parent"sv}};
     }
 
     /// 根协程：等待处理子协程异常后抛出新的异常的中间协程
@@ -117,7 +117,7 @@ TEST_SUITE("verilator_utils/scheduler")
 
     TEST_CASE("task supports handle access and nested await")
     {
-        scheduler_fixture fixture{};
+        ::scheduler_fixture fixture{};
         auto scheduler{fixture.make_scheduler()};
         auto child{[] -> ::verilator_utils::task<void> { co_return; }()};
 
@@ -144,7 +144,7 @@ TEST_SUITE("verilator_utils/scheduler")
 
     TEST_CASE("task returns values from nested coroutines after suspension")
     {
-        scheduler_fixture fixture{};
+        ::scheduler_fixture fixture{};
         auto scheduler{fixture.make_scheduler()};
         int result{};
 
@@ -163,7 +163,7 @@ TEST_SUITE("verilator_utils/scheduler")
 
     TEST_CASE("task transfers move-only return values")
     {
-        scheduler_fixture fixture{};
+        ::scheduler_fixture fixture{};
         auto scheduler{fixture.make_scheduler()};
         ::std::unique_ptr<int> result;
 
@@ -181,7 +181,7 @@ TEST_SUITE("verilator_utils/scheduler")
     {
         static_assert(::std::same_as<::verilator_utils::task<int&>::promise_type::return_type, int&>);
 
-        scheduler_fixture fixture{};
+        ::scheduler_fixture fixture{};
         auto scheduler{fixture.make_scheduler()};
         int value{17};
         int* result{};
@@ -211,7 +211,7 @@ TEST_SUITE("verilator_utils/scheduler")
     {
         static_assert(::std::same_as<::verilator_utils::task<const int&>::promise_type::return_type, const int&>);
 
-        scheduler_fixture fixture{};
+        ::scheduler_fixture fixture{};
         auto scheduler{fixture.make_scheduler()};
         const int value{31};
         const int* result{};
@@ -232,7 +232,7 @@ TEST_SUITE("verilator_utils/scheduler")
 
     TEST_CASE("value-returning task keeps the original exception type inside the parent")
     {
-        scheduler_fixture fixture{};
+        ::scheduler_fixture fixture{};
         auto scheduler{fixture.make_scheduler()};
         bool observed_exception{};
         bool observed_wrapped{};
@@ -240,7 +240,7 @@ TEST_SUITE("verilator_utils/scheduler")
 
         auto child{[] -> ::verilator_utils::task<int> {
             co_await ::verilator_utils::wait_time(1_ps);
-            throw ::std::runtime_error{"value task failure"};
+            throw ::std::runtime_error{::std::string{"value task failure"sv}};
             co_return 0;
         }()};
         const auto parent{[&] -> ::verilator_utils::task<void> {
@@ -327,7 +327,7 @@ TEST_SUITE("verilator_utils/scheduler")
 
     TEST_CASE("task accessors reject a detached or destroyed task")
     {
-        scheduler_fixture fixture{};
+        ::scheduler_fixture fixture{};
         auto scheduler{fixture.make_scheduler()};
 
         auto detached{[] -> ::verilator_utils::task<void> { co_return; }()};
@@ -357,9 +357,9 @@ TEST_SUITE("verilator_utils/scheduler")
 
     TEST_CASE("add_task rejects a task bound to a different scheduler")
     {
-        scheduler_fixture fixture{};
+        ::scheduler_fixture fixture{};
         auto scheduler{fixture.make_scheduler()};
-        scheduler_fixture other_fixture{};
+        ::scheduler_fixture other_fixture{};
         auto other_scheduler{other_fixture.make_scheduler()};
 
         auto bound_task{[] -> ::verilator_utils::task<void> { co_return; }()};
@@ -379,7 +379,7 @@ TEST_SUITE("verilator_utils/scheduler")
 
     TEST_CASE("add_task rejects a task that already started executing")
     {
-        scheduler_fixture fixture{};
+        ::scheduler_fixture fixture{};
         auto scheduler{fixture.make_scheduler()};
 
         // 手动绑定调度器并驱动到完成：任务一旦离开initial_suspend，就不能再交给调度器接管
@@ -406,7 +406,7 @@ TEST_SUITE("verilator_utils/scheduler")
 
     TEST_CASE("add_task rejects a non-async task already bound to a parent")
     {
-        scheduler_fixture fixture{};
+        ::scheduler_fixture fixture{};
         auto scheduler{fixture.make_scheduler()};
 
         const auto parent_task{[] -> ::verilator_utils::task<void> { co_return; }()};
@@ -424,7 +424,7 @@ TEST_SUITE("verilator_utils/scheduler")
 
     TEST_CASE("add_task accepts an async task already bound to its parent")
     {
-        scheduler_fixture fixture{};
+        ::scheduler_fixture fixture{};
         auto scheduler{fixture.make_scheduler()};
         bool child_ran{};
         bool joined{};
@@ -449,13 +449,13 @@ TEST_SUITE("verilator_utils/scheduler")
 
     TEST_CASE("task records regular exceptions and ignores finish exceptions when rethrowing")
     {
-        scheduler_fixture fixture{};
+        ::scheduler_fixture fixture{};
         auto scheduler{fixture.make_scheduler()};
         bool caught_regular{};
 
         // 任务必须绑定到调度器：由父协程等待子任务，从而在子任务帧仍存活时检查承诺体状态
         auto failing_task{[] -> ::verilator_utils::task<void> {
-            throw ::std::runtime_error{"regular failure"};
+            throw ::std::runtime_error{::std::string{"regular failure"sv}};
             co_return;
         }()};
         const auto failing_parent{
@@ -492,13 +492,13 @@ TEST_SUITE("verilator_utils/scheduler")
 
     TEST_CASE("aborted task reports exited but not finished")
     {
-        scheduler_fixture fixture{};
+        ::scheduler_fixture fixture{};
         auto scheduler{fixture.make_scheduler()};
         bool parent_caught{};
 
         // 子任务通过异常退出；父任务消费该异常，使子任务帧在检查时仍然存活
         auto failing_task{[] -> ::verilator_utils::task<void> {
-            throw ::std::runtime_error{"aborted failure"};
+            throw ::std::runtime_error{::std::string{"aborted failure"sv}};
             co_return;
         }()};
         const auto failing_parent{
@@ -531,7 +531,7 @@ TEST_SUITE("verilator_utils/scheduler")
     TEST_CASE("coroutine_exception converts back to the original exception type")
     {
         const ::verilator_utils::coroutine_exception exception{
-            ::std::make_exception_ptr(::std::runtime_error{"original failure"})};
+            ::std::make_exception_ptr(::std::runtime_error{::std::string{"original failure"sv}})};
 
         // 按原始异常类型转换，取回的指针指向承诺体持有的原始异常对象
         const auto* original{exception.as<::std::runtime_error>()};
@@ -554,7 +554,7 @@ TEST_SUITE("verilator_utils/scheduler")
 
     TEST_CASE("uncaught nested exception is wrapped with the coroutine stack trace at the root")
     {
-        scheduler_fixture fixture{};
+        ::scheduler_fixture fixture{};
         auto scheduler{fixture.make_scheduler()};
         ::verilator_utils::task<void>::handle_t root_handle{};
         ::verilator_utils::task<void>::handle_t middle_handle{};
@@ -601,7 +601,7 @@ TEST_SUITE("verilator_utils/scheduler")
 
     TEST_CASE("awaiting parent keeps the original exception type and receives the child stack trace")
     {
-        scheduler_fixture fixture{};
+        ::scheduler_fixture fixture{};
         auto scheduler{fixture.make_scheduler()};
         ::verilator_utils::task<void>::handle_t child_handle{};
         bool caught_original{};
@@ -636,7 +636,7 @@ TEST_SUITE("verilator_utils/scheduler")
 
     TEST_CASE("parent re-captures the coroutine stack trace when it throws a new exception")
     {
-        scheduler_fixture fixture{};
+        ::scheduler_fixture fixture{};
         auto scheduler{fixture.make_scheduler()};
         ::verilator_utils::task<void>::handle_t root_handle{};
         ::verilator_utils::task<void>::handle_t middle_handle{};
@@ -685,7 +685,7 @@ TEST_SUITE("verilator_utils/scheduler")
 
     TEST_CASE("root re-captures the coroutine stack trace when it throws a new exception")
     {
-        scheduler_fixture fixture{};
+        ::scheduler_fixture fixture{};
         auto scheduler{fixture.make_scheduler()};
         ::verilator_utils::task<void>::handle_t root_handle{};
         ::verilator_utils::task<void>::handle_t child_handle{};
@@ -705,7 +705,7 @@ TEST_SUITE("verilator_utils/scheduler")
                     // 子协程的异常已被处理，其栈回溯条目不应再被根协程的新异常沿用
                     child_exception_handled = true;
                 }
-                throw ::std::logic_error{"new failure from root"};
+                throw ::std::logic_error{::std::string{"new failure from root"sv}};
             },
         };
         scheduler.add_task(root());
@@ -739,7 +739,7 @@ TEST_SUITE("verilator_utils/scheduler")
 
     TEST_CASE("rethrow of the handled child exception keeps the propagated stack trace")
     {
-        scheduler_fixture fixture{};
+        ::scheduler_fixture fixture{};
         auto scheduler{fixture.make_scheduler()};
         ::verilator_utils::task<void>::handle_t root_handle{};
         ::verilator_utils::task<void>::handle_t child_handle{};
@@ -786,7 +786,7 @@ TEST_SUITE("verilator_utils/scheduler")
 
     TEST_CASE("root coroutine that throws directly keeps its own stack trace frame")
     {
-        scheduler_fixture fixture{};
+        ::scheduler_fixture fixture{};
         auto scheduler{fixture.make_scheduler()};
         ::verilator_utils::task<void>::handle_t root_handle{};
         bool wrapped{};
@@ -795,7 +795,7 @@ TEST_SUITE("verilator_utils/scheduler")
         const auto root{
             [&] -> ::verilator_utils::task<void> {
                 root_handle = co_await ::verilator_utils::handle<::verilator_utils::task<void>::promise_type>();
-                throw ::std::runtime_error{"direct failure"};
+                throw ::std::runtime_error{::std::string{"direct failure"sv}};
             },
         };
         scheduler.add_task(root());
@@ -823,7 +823,7 @@ TEST_SUITE("verilator_utils/scheduler")
 
     TEST_CASE("time waits advance the simulated time and format correctly")
     {
-        scheduler_fixture fixture{};
+        ::scheduler_fixture fixture{};
         auto scheduler{fixture.make_scheduler()};
 
         CHECK_EQ(scheduler.time_in_time_precision(), 0u);
@@ -847,7 +847,7 @@ TEST_SUITE("verilator_utils/scheduler")
 
     TEST_CASE("time formatting keeps the unit selected by timeunit")
     {
-        scheduler_fixture fixture{};
+        ::scheduler_fixture fixture{};
         auto scheduler{fixture.make_scheduler()};
         fixture.context.timeunit(-12);
 
@@ -885,7 +885,7 @@ TEST_SUITE("verilator_utils/scheduler")
         for(auto&& [time_unit, expected]: test_cases)
         {
             CAPTURE(time_unit);
-            scheduler_fixture fixture{time_unit, time_unit};
+            ::scheduler_fixture fixture{time_unit, time_unit};
             const auto scheduler{fixture.make_scheduler()};
             fixture.context.time(1u);
             CHECK_EQ(scheduler.time_in_string(), expected);
@@ -919,7 +919,7 @@ TEST_SUITE("verilator_utils/scheduler")
             CAPTURE(time_unit);
             CAPTURE(time_precision);
             CAPTURE(time);
-            scheduler_fixture fixture{time_unit, time_precision};
+            ::scheduler_fixture fixture{time_unit, time_precision};
             const auto scheduler{fixture.make_scheduler()};
             fixture.context.time(time);
             CHECK_EQ(scheduler.time_in_string(), expected);
@@ -928,7 +928,7 @@ TEST_SUITE("verilator_utils/scheduler")
 
     TEST_CASE("scheduler uses configured time unit for normalized time")
     {
-        scheduler_fixture fixture{-6, -12};
+        ::scheduler_fixture fixture{-6, -12};
         auto scheduler{fixture.make_scheduler()};
 
         const auto&& task{
@@ -946,7 +946,7 @@ TEST_SUITE("verilator_utils/scheduler")
 
     TEST_CASE("femtosecond waits accept aligned values")
     {
-        scheduler_fixture fixture{};
+        ::scheduler_fixture fixture{};
         auto scheduler{fixture.make_scheduler()};
 
         const auto&& task{
@@ -962,7 +962,7 @@ TEST_SUITE("verilator_utils/scheduler")
 
     TEST_CASE("wait queue resumes tasks by target time and groups equal deadlines")
     {
-        scheduler_fixture fixture{};
+        ::scheduler_fixture fixture{};
         auto scheduler{fixture.make_scheduler()};
         ::std::vector<::std::uint64_t> observed_times;
         ::std::vector<int> completed_tasks;
@@ -1005,9 +1005,9 @@ TEST_SUITE("verilator_utils/scheduler")
 
     TEST_CASE("event waits wake when callback becomes ready")
     {
-        scheduler_fixture fixture{};
+        ::scheduler_fixture fixture{};
         auto scheduler{fixture.make_scheduler()};
-        signal_state signal{};
+        ::signal_state signal{};
         bool observed_ready{};
 
         const auto&& task{
@@ -1029,7 +1029,7 @@ TEST_SUITE("verilator_utils/scheduler")
 
     TEST_CASE("event queue wakes multiple ready tasks in one evaluation")
     {
-        scheduler_fixture fixture{};
+        ::scheduler_fixture fixture{};
         auto scheduler{fixture.make_scheduler()};
         bool event_ready{};
         ::std::vector<int> resumed_tasks;
@@ -1057,7 +1057,7 @@ TEST_SUITE("verilator_utils/scheduler")
 
     TEST_CASE("event waits that are immediately ready do not enter the scheduler queue")
     {
-        scheduler_fixture fixture{};
+        ::scheduler_fixture fixture{};
         auto scheduler{fixture.make_scheduler()};
         bool resumed{};
 
@@ -1076,7 +1076,7 @@ TEST_SUITE("verilator_utils/scheduler")
 
     TEST_CASE("stage waits observe scheduler phases")
     {
-        scheduler_fixture fixture{};
+        ::scheduler_fixture fixture{};
         auto scheduler{fixture.make_scheduler()};
         bool seen_before_eval{};
         bool seen_after_eval{};
@@ -1099,7 +1099,7 @@ TEST_SUITE("verilator_utils/scheduler")
 
     TEST_CASE("unwaitable eval stages are rejected as wait targets")
     {
-        scheduler_fixture fixture{};
+        ::scheduler_fixture fixture{};
         auto scheduler{fixture.make_scheduler()};
         using enum ::verilator_utils::eval_scheduler::eval_stage_enum;
 
@@ -1118,7 +1118,7 @@ TEST_SUITE("verilator_utils/scheduler")
 
     TEST_CASE("waiting for an earlier stage defers to the next evaluation")
     {
-        scheduler_fixture fixture{};
+        ::scheduler_fixture fixture{};
         auto scheduler{fixture.make_scheduler()};
         using enum ::verilator_utils::eval_scheduler::eval_stage_enum;
         ::std::size_t after_dut_eval_count{};
@@ -1146,7 +1146,7 @@ TEST_SUITE("verilator_utils/scheduler")
 
     TEST_CASE("time waits resume at before_dut_eval after advancing the time step")
     {
-        scheduler_fixture fixture{};
+        ::scheduler_fixture fixture{};
         auto scheduler{fixture.make_scheduler()};
         using enum ::verilator_utils::eval_scheduler::eval_stage_enum;
         bool resumed{};
@@ -1169,7 +1169,7 @@ TEST_SUITE("verilator_utils/scheduler")
 
     TEST_CASE("eval stages resume in order within one evaluation")
     {
-        scheduler_fixture fixture{};
+        ::scheduler_fixture fixture{};
         auto scheduler{fixture.make_scheduler()};
         using enum ::verilator_utils::eval_scheduler::eval_stage_enum;
         ::std::vector<::std::string_view> order{};
@@ -1210,15 +1210,15 @@ TEST_SUITE("verilator_utils/scheduler")
                                      "eval_end"sv};
         static_assert(stages.size() == names.size());
 
-        for(auto i{0zu}; i != stages.size(); ++i) { CHECK_EQ(::std::format("{}", stages[i]), names[i]); }
+        for(auto i{0zu}; i != stages.size(); ++i) { CHECK_EQ(::std::format("{}"sv, stages[i]), names[i]); }
 
         auto stage{not_begin};
-        CHECK_THROWS_AS((void)::std::vformat("{:x}", ::std::make_format_args(stage)), ::std::format_error);
+        CHECK_THROWS_AS((void)::std::vformat("{:x}"sv, ::std::make_format_args(stage)), ::std::format_error);
     }
 
     TEST_CASE("on_dut_eval is observable from dut eval without scheduling")
     {
-        scheduler_fixture fixture{};
+        ::scheduler_fixture fixture{};
         bool seen_on_dut_eval{};
 
         struct observing_dut final : ::fake_dut
@@ -1256,7 +1256,7 @@ TEST_SUITE("verilator_utils/scheduler")
 
     TEST_CASE("stage waits do not interfere with on_dut_eval observation")
     {
-        scheduler_fixture fixture{};
+        ::scheduler_fixture fixture{};
         auto scheduler{fixture.make_scheduler()};
         bool seen_before_eval{};
         bool seen_after_eval{};
@@ -1279,7 +1279,7 @@ TEST_SUITE("verilator_utils/scheduler")
 
     TEST_CASE("scheduler exposes stage transitions and empty state")
     {
-        scheduler_fixture fixture{};
+        ::scheduler_fixture fixture{};
         auto scheduler{fixture.make_scheduler()};
 
         CHECK(scheduler.empty());
@@ -1295,7 +1295,7 @@ TEST_SUITE("verilator_utils/scheduler")
 
     TEST_CASE("root coroutine resumes after a synchronous child completes")
     {
-        scheduler_fixture fixture{};
+        ::scheduler_fixture fixture{};
         auto scheduler{fixture.make_scheduler()};
         bool resumed{};
         auto child{[](this auto) -> ::verilator_utils::task<void> { co_return; }()};
@@ -1315,7 +1315,7 @@ TEST_SUITE("verilator_utils/scheduler")
 
     TEST_CASE("finish cooperatively cancels waiting tasks")
     {
-        scheduler_fixture fixture{};
+        ::scheduler_fixture fixture{};
         auto scheduler{fixture.make_scheduler()};
         bool resumed{};
 
@@ -1345,12 +1345,12 @@ TEST_SUITE("verilator_utils/scheduler")
         ::std::size_t destroyed{};
         const auto just_wait{
             [&] -> ::verilator_utils::task<void> {
-                const frame_destruction_counter counter{&destroyed};
+                const ::frame_destruction_counter counter{&destroyed};
                 co_await ::verilator_utils::wait_time(1_ns);
             },
         };
         {
-            scheduler_fixture fixture{};
+            ::scheduler_fixture fixture{};
             auto scheduler{fixture.make_scheduler()};
             scheduler.add_task(just_wait());
             // 只执行就绪队列：根任务挂起在等待队列上，尚未完成
@@ -1362,9 +1362,9 @@ TEST_SUITE("verilator_utils/scheduler")
 
     TEST_CASE("suspending on an event records suspended status and source location")
     {
-        scheduler_fixture fixture{};
+        ::scheduler_fixture fixture{};
         auto scheduler{fixture.make_scheduler()};
-        signal_state signal{};
+        ::signal_state signal{};
         ::std::uint32_t recorded_line{};
 
         const auto child_lambda{
@@ -1399,7 +1399,7 @@ TEST_SUITE("verilator_utils/scheduler")
 
     TEST_CASE("resuming a wait clears the suspend location and restores running status")
     {
-        scheduler_fixture fixture{};
+        ::scheduler_fixture fixture{};
         auto scheduler{fixture.make_scheduler()};
         ::std::optional<::std::source_location> observed_location;
         ::verilator_utils::task<void>::status_enum observed_status{};
@@ -1426,7 +1426,7 @@ TEST_SUITE("verilator_utils/scheduler")
 
     TEST_CASE("non-suspending awaiters keep status running and suspend location empty")
     {
-        scheduler_fixture fixture{};
+        ::scheduler_fixture fixture{};
         auto scheduler{fixture.make_scheduler()};
 
         const auto child_lambda{
@@ -1455,9 +1455,9 @@ TEST_SUITE("verilator_utils/scheduler")
 
     TEST_CASE("awaiting a child task records the parent suspend point")
     {
-        scheduler_fixture fixture{};
+        ::scheduler_fixture fixture{};
         auto scheduler{fixture.make_scheduler()};
-        signal_state signal{};
+        ::signal_state signal{};
 
         const auto child_lambda{
             [&] -> ::verilator_utils::task<void> {
@@ -1490,7 +1490,7 @@ TEST_SUITE("verilator_utils/scheduler")
 
     TEST_CASE("bool-suspending awaiters inject the location only when they suspend")
     {
-        scheduler_fixture fixture{};
+        ::scheduler_fixture fixture{};
         auto scheduler{fixture.make_scheduler()};
         ::std::optional<::verilator_utils::task<void>::status_enum> status_after_false_resume;
         ::std::optional<::std::source_location> location_after_false_resume;
@@ -1533,11 +1533,11 @@ TEST_SUITE("verilator_utils/scheduler")
     {
         ::std::size_t destroyed{};
         {
-            scheduler_fixture fixture{};
+            ::scheduler_fixture fixture{};
             auto scheduler{fixture.make_scheduler()};
             ::verilator_utils::event event{};
             const auto waiter_lambda{[&] -> ::verilator_utils::task<void> {
-                const frame_destruction_counter counter{&destroyed};
+                const ::frame_destruction_counter counter{&destroyed};
                 co_await event;
             }};
             scheduler.add_task(waiter_lambda());
@@ -1556,7 +1556,7 @@ TEST_SUITE("verilator_utils/scheduler")
                                      ::verilator_utils::with_suspend_queue::dump_t>);
         const auto event_site{::std::source_location::current()};
         ::verilator_utils::event event{};
-        scheduler_fixture fixture{};
+        ::scheduler_fixture fixture{};
         auto scheduler{fixture.make_scheduler()};
 
         const auto make_waiter{[&] -> ::verilator_utils::task<void> { co_await event; }};
@@ -1601,7 +1601,7 @@ TEST_SUITE("verilator_utils/scheduler")
         opaque_suspend_queue empty{};
         empty.queue_empty = true;
         {
-            scheduler_fixture fixture{};
+            ::scheduler_fixture fixture{};
             auto scheduler{fixture.make_scheduler()};
             scheduler.register_suspend_entry(empty);
             CHECK_EQ(scheduler.suspend_entry_count(), 0u);
@@ -1616,16 +1616,17 @@ TEST_SUITE("verilator_utils/scheduler")
         empty.queue_empty = true;
         opaque_suspend_queue nonempty{};
         {
-            scheduler_fixture fixture{};
+            ::scheduler_fixture fixture{};
             auto scheduler{fixture.make_scheduler()};
             scheduler.register_suspend_entry(empty);
             scheduler.register_suspend_entry(nonempty);
             CHECK_EQ(scheduler.suspend_entry_count(), 1u);
 
             const auto empty_address{
-                ::std::format("{}", static_cast<const void*>(static_cast<const ::verilator_utils::with_suspend_queue*>(&empty)))};
+                ::std::format("{}"sv,
+                              static_cast<const void*>(static_cast<const ::verilator_utils::with_suspend_queue*>(&empty)))};
             const auto nonempty_address{
-                ::std::format("{}",
+                ::std::format("{}"sv,
                               static_cast<const void*>(static_cast<const ::verilator_utils::with_suspend_queue*>(&nonempty)))};
             try
             {
@@ -1661,7 +1662,7 @@ TEST_SUITE("verilator_utils/scheduler")
     TEST_CASE("loop_until_finish reports deadlocked event waiters with coroutine stack traces")
     {
         ::verilator_utils::event event{};
-        scheduler_fixture fixture{};
+        ::scheduler_fixture fixture{};
         auto scheduler{fixture.make_scheduler()};
 
         const auto waiter{[&] -> ::verilator_utils::task<void> { co_await event; }};
@@ -1670,8 +1671,8 @@ TEST_SUITE("verilator_utils/scheduler")
         REQUIRE_EQ(scheduler.suspend_entry_count(), 1u);
 
         const auto expected_address{
-            ::std::format("{}", static_cast<const void*>(static_cast<const ::verilator_utils::with_suspend_queue*>(&event)))};
-        const auto expected_scheduler_address{::std::format("{}", static_cast<const void*>(&scheduler))};
+            ::std::format("{}"sv, static_cast<const void*>(static_cast<const ::verilator_utils::with_suspend_queue*>(&event)))};
+        const auto expected_scheduler_address{::std::format("{}"sv, static_cast<const void*>(&scheduler))};
         try
         {
             scheduler.loop_until_finish();
@@ -1683,7 +1684,8 @@ TEST_SUITE("verilator_utils/scheduler")
             CHECK_MESSAGE(report.contains("检测到死锁"sv), report);
             CHECK_MESSAGE(report.contains(expected_scheduler_address), report);
             CHECK_MESSAGE(report.contains(expected_address), report);
-            CHECK_MESSAGE(report.contains(::std::format("verilator_utils::event@verilator_utils {}", expected_address)), report);
+            CHECK_MESSAGE(report.contains(::std::format("verilator_utils::event@verilator_utils {}"sv, expected_address)),
+                          report);
             CHECK_MESSAGE(report.contains("挂起条目"sv), report);
             CHECK_MESSAGE(report.contains("At "sv), report);
             CHECK_MESSAGE(report.contains("test/scheduler.cpp"sv), report);
@@ -1699,7 +1701,7 @@ TEST_SUITE("verilator_utils/scheduler")
         ::verilator_utils::set_assertion_config({.force_colors = true, .no_colors = false});
         {
             ::verilator_utils::event event{};
-            scheduler_fixture fixture{};
+            ::scheduler_fixture fixture{};
             auto scheduler{fixture.make_scheduler()};
 
             const auto waiter{[&] -> ::verilator_utils::task<void> { co_await event; }};
@@ -1740,7 +1742,7 @@ TEST_SUITE("verilator_utils/scheduler")
         const auto opaque_site{::std::source_location::current()};
         opaque_suspend_queue opaque{};
         {
-            scheduler_fixture fixture{};
+            ::scheduler_fixture fixture{};
             auto scheduler{fixture.make_scheduler()};
             const auto dump{opaque.dump()};
             CHECK(dump.type.contains("opaque_suspend_queue"sv));
@@ -1752,7 +1754,7 @@ TEST_SUITE("verilator_utils/scheduler")
             CHECK_EQ(scheduler.suspend_entry_count(), 1u);
 
             const auto expected_address{
-                ::std::format("{}",
+                ::std::format("{}"sv,
                               static_cast<const void*>(static_cast<const ::verilator_utils::with_suspend_queue*>(&opaque)))};
             try
             {
@@ -1780,17 +1782,17 @@ TEST_SUITE("verilator_utils/scheduler")
         // 释放挂在event上的挂起协程，因此该所有者必须先于子协程、后于调度器析构
         ::std::unique_ptr<::verilator_utils::task<void>> child{};
         {
-            scheduler_fixture fixture{};
+            ::scheduler_fixture fixture{};
             auto scheduler{fixture.make_scheduler()};
             // 协程设施的生命周期必须短于调度器
             ::verilator_utils::event event{};
             const auto child_lambda{[&] -> ::verilator_utils::task<void> {
-                const frame_destruction_counter counter{&destroyed};
+                const ::frame_destruction_counter counter{&destroyed};
                 co_await event;
             }};
             child = ::std::make_unique<::verilator_utils::task<void>>(child_lambda());
             const auto parent{[&](this auto) -> ::verilator_utils::task<void> {
-                const frame_destruction_counter counter{&destroyed};
+                const ::frame_destruction_counter counter{&destroyed};
                 co_await *child;
             }};
             scheduler.add_task(parent());
@@ -1812,11 +1814,11 @@ TEST_SUITE("verilator_utils/scheduler")
     {
         ::std::size_t destroyed{};
         {
-            scheduler_fixture fixture{};
+            ::scheduler_fixture fixture{};
             auto scheduler{fixture.make_scheduler()};
             ::verilator_utils::mailbox<int> mailbox{};
             const auto waiter_lambda{[&] -> ::verilator_utils::task<void> {
-                const frame_destruction_counter counter{&destroyed};
+                const ::frame_destruction_counter counter{&destroyed};
                 [[maybe_unused]] const auto value{co_await mailbox.get()};
             }};
             scheduler.add_task(waiter_lambda());
@@ -1831,12 +1833,12 @@ TEST_SUITE("verilator_utils/scheduler")
         ::std::size_t destroyed{};
         ::std::size_t wake_count{};
         {
-            scheduler_fixture fixture{};
+            ::scheduler_fixture fixture{};
             auto scheduler{fixture.make_scheduler()};
             ::verilator_utils::event event{};
 
             const auto make_waiter{[&] -> ::verilator_utils::task<void> {
-                const frame_destruction_counter counter{&destroyed};
+                const ::frame_destruction_counter counter{&destroyed};
                 co_await event;
                 ++wake_count;
             }};
@@ -1859,12 +1861,12 @@ TEST_SUITE("verilator_utils/scheduler")
         ::std::size_t destroyed{};
         ::std::vector<int> wake_order;
         {
-            scheduler_fixture fixture{};
+            ::scheduler_fixture fixture{};
             auto scheduler{fixture.make_scheduler()};
             ::verilator_utils::event event{};
 
             const auto make_waiter{[&](this auto, int id) -> ::verilator_utils::task<void> {
-                const frame_destruction_counter counter{&destroyed};
+                const ::frame_destruction_counter counter{&destroyed};
                 co_await event;
                 wake_order.push_back(id);
             }};
@@ -1886,13 +1888,13 @@ TEST_SUITE("verilator_utils/scheduler")
     {
         ::std::size_t destroyed{};
         {
-            scheduler_fixture fixture{};
+            ::scheduler_fixture fixture{};
             auto scheduler{fixture.make_scheduler()};
             ::verilator_utils::event event{};
             ::std::size_t wake_count{};
 
             const auto waiter{[&] -> ::verilator_utils::task<void> {
-                const frame_destruction_counter counter{&destroyed};
+                const ::frame_destruction_counter counter{&destroyed};
                 for(auto i{0zu}; i != 3; ++i)
                 {
                     co_await event;
@@ -1919,11 +1921,11 @@ TEST_SUITE("verilator_utils/scheduler")
     {
         ::std::size_t destroyed{};
         {
-            scheduler_fixture fixture{};
+            ::scheduler_fixture fixture{};
             auto scheduler{fixture.make_scheduler()};
             ::verilator_utils::event event{};
             const auto waiter_lambda{[&] -> ::verilator_utils::task<void> {
-                const frame_destruction_counter counter{&destroyed};
+                const ::frame_destruction_counter counter{&destroyed};
                 co_await event;
             }};
             scheduler.add_task(waiter_lambda());
@@ -1983,7 +1985,7 @@ TEST_SUITE("verilator_utils/scheduler")
 
     TEST_CASE("cancellation request is rejected while the task runs or after it finished")
     {
-        scheduler_fixture fixture{};
+        ::scheduler_fixture fixture{};
         auto scheduler{fixture.make_scheduler()};
         bool running_rejected{};
 
@@ -2016,9 +2018,9 @@ TEST_SUITE("verilator_utils/scheduler")
 
     TEST_CASE("canceling a suspended subtask reports cancellation to its parent")
     {
-        scheduler_fixture fixture{};
+        ::scheduler_fixture fixture{};
         auto scheduler{fixture.make_scheduler()};
-        signal_state signal{};
+        ::signal_state signal{};
         bool resumed_after_wait{};
         bool parent_caught{};
         bool parent_finished{};
@@ -2080,7 +2082,7 @@ TEST_SUITE("verilator_utils/scheduler")
 
     TEST_CASE("canceling a subtask before it starts skips its coroutine body")
     {
-        scheduler_fixture fixture{};
+        ::scheduler_fixture fixture{};
         auto scheduler{fixture.make_scheduler()};
         bool body_ran{};
         bool parent_caught{};
@@ -2123,13 +2125,13 @@ TEST_SUITE("verilator_utils/scheduler")
     TEST_CASE("canceling a root task waiting on time reclaims its frame")
     {
         ::std::size_t destroyed{};
-        scheduler_fixture fixture{};
+        ::scheduler_fixture fixture{};
         auto scheduler{fixture.make_scheduler()};
         bool resumed_after_wait{};
 
         const auto waiter_lambda{
             [&] -> ::verilator_utils::task<void> {
-                const frame_destruction_counter counter{&destroyed};
+                const ::frame_destruction_counter counter{&destroyed};
                 co_await ::verilator_utils::wait_time(1_ns);
                 resumed_after_wait = true;
             },
@@ -2156,9 +2158,9 @@ TEST_SUITE("verilator_utils/scheduler")
 
     TEST_CASE("uncaught subtask cancellation propagates out of the scheduler")
     {
-        scheduler_fixture fixture{};
+        ::scheduler_fixture fixture{};
         auto scheduler{fixture.make_scheduler()};
-        signal_state signal{};
+        ::signal_state signal{};
         bool resumed_after_wait{};
 
         const auto child_lambda{
@@ -2240,7 +2242,7 @@ TEST_SUITE("verilator_utils/scheduler")
         {
             CAPTURE(time_unit);
             CAPTURE(time_precision);
-            scheduler_fixture fixture{time_unit, time_precision};
+            ::scheduler_fixture fixture{time_unit, time_precision};
             const auto scheduler{fixture.make_scheduler()};
             CHECK_EQ(scheduler.time_precision_fs(), expected);
         }
@@ -2260,7 +2262,7 @@ TEST_SUITE("verilator_utils/scheduler")
         {
             CAPTURE(time_unit);
             CAPTURE(time_precision);
-            scheduler_fixture fixture{time_unit, time_precision};
+            ::scheduler_fixture fixture{time_unit, time_precision};
             bool thrown{};
             try
             {
@@ -2277,14 +2279,14 @@ TEST_SUITE("verilator_utils/scheduler")
 
     TEST_CASE("coroutine_exception exposes and rethrows its original exception")
     {
-        scheduler_fixture fixture{};
+        ::scheduler_fixture fixture{};
         auto scheduler{fixture.make_scheduler()};
         bool caught{};
         ::std::string original_message{};
 
         const auto throwing_root{
             [] -> ::verilator_utils::task<void> {
-                throw ::std::runtime_error{"原始异常"};
+                throw ::std::runtime_error{::std::string{"原始异常"sv}};
                 co_return;
             },
         };
@@ -2316,14 +2318,15 @@ TEST_SUITE("verilator_utils/scheduler")
 
     TEST_CASE("coroutine exception keeps its stack trace when it is thrown again")
     {
-        scheduler_fixture fixture{};
+        ::scheduler_fixture fixture{};
         auto scheduler{fixture.make_scheduler()};
         bool caught{};
 
         // 直接抛出coroutine_exception：异常已经携带栈回溯信息，不应被再次包装
         const auto wrapped_root{
             [] -> ::verilator_utils::task<void> {
-                throw ::verilator_utils::coroutine_exception{::std::make_exception_ptr(::std::runtime_error{"已包装的异常"})};
+                throw ::verilator_utils::coroutine_exception{
+                    ::std::make_exception_ptr(::std::runtime_error{::std::string{"已包装的异常"sv}})};
                 co_return;
             },
         };
@@ -2344,7 +2347,7 @@ TEST_SUITE("verilator_utils/scheduler")
 
     TEST_CASE("coroutine stack trace and exception message follow the assertion color configuration")
     {
-        scheduler_fixture fixture{};
+        ::scheduler_fixture fixture{};
         auto scheduler{fixture.make_scheduler()};
         const auto color_backup{::verilator_utils::assertion_config()};
         bool caught{};
@@ -2353,7 +2356,7 @@ TEST_SUITE("verilator_utils/scheduler")
 
         const auto throwing_root{
             [] -> ::verilator_utils::task<void> {
-                throw ::std::runtime_error{"着色测试"};
+                throw ::std::runtime_error{::std::string{"着色测试"sv}};
                 co_return;
             },
         };
@@ -2372,20 +2375,20 @@ TEST_SUITE("verilator_utils/scheduler")
 
             // 关闭彩色输出：异常消息与栈回溯都不带转义序列
             ::verilator_utils::set_assertion_config({.force_colors = false, .no_colors = true});
-            CHECK_EQ(::std::string{exception.what()}, ::std::format("着色测试\n{}", trace));
+            CHECK_EQ(::std::string{exception.what()}, ::std::format("着色测试\n{}"sv, trace));
             CHECK_EQ(
                 ::std::string{::doctest::StringMaker<::verilator_utils::coroutine_stacktrace::frame>::convert(frames[0]).c_str()},
-                ::std::format("{}", frames[0]));
+                ::std::format("{}"sv, frames[0]));
             CHECK_EQ(::std::string{::doctest::StringMaker<::verilator_utils::coroutine_stacktrace>::convert(trace).c_str()},
-                     ::std::format("{}", trace));
+                     ::std::format("{}"sv, trace));
 
             // 强制彩色输出：doctest的字符串化走着色分支
             ::verilator_utils::set_assertion_config({.force_colors = true, .no_colors = false});
             CHECK_EQ(
                 ::std::string{::doctest::StringMaker<::verilator_utils::coroutine_stacktrace::frame>::convert(frames[0]).c_str()},
-                ::std::format("{:#}", frames[0]));
+                ::std::format("{:#}"sv, frames[0]));
             CHECK_EQ(::std::string{::doctest::StringMaker<::verilator_utils::coroutine_stacktrace>::convert(trace).c_str()},
-                     ::std::format("{:#}", trace));
+                     ::std::format("{:#}"sv, trace));
         }
 
         CHECK(caught);

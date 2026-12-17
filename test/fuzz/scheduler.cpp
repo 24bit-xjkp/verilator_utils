@@ -362,7 +362,7 @@ namespace
             if(!::is_cancellation(exception_ptr) && !::is_probe_error(exception_ptr) && !::is_assertion_failure(exception_ptr) &&
                !::is_coroutine_exception(exception_ptr))
             {
-                ::fuzz::fail("pool subtask threw an unexpected exception");
+                ::fuzz::fail("pool subtask threw an unexpected exception"sv);
             }
         }
     }
@@ -371,7 +371,7 @@ namespace
     void check_time(::context& ctx)
     {
         const auto now{static_cast<::std::uint64_t>(ctx.scheduler->time_in_time_precision())};
-        if(now < ctx.max_time) { ::fuzz::fail("simulation time went backwards"); }
+        if(now < ctx.max_time) { ::fuzz::fail("simulation time went backwards"sv); }
         ctx.max_time = now;
         ::fuzz::check(ctx.scheduler->time_in_time_unit() >= 0.0);
         ::fuzz::check(!ctx.scheduler->time_in_string().empty());
@@ -425,7 +425,7 @@ namespace
         try
         {
             error.rethrow_exception();
-            ::fuzz::fail("coroutine exception was not rethrown");
+            ::fuzz::fail("coroutine exception was not rethrown"sv);
         }
         catch(const ::verilator_utils::assertion_error& exception)
         {
@@ -448,7 +448,7 @@ namespace
         {
             const auto scheduler{fixture.make_scheduler()};
             (void)scheduler;
-            ::fuzz::fail("scheduler accepted an out-of-range time configuration");
+            ::fuzz::fail("scheduler accepted an out-of-range time configuration"sv);
         }
         catch(const ::verilator_utils::assertion_error& error)
         {
@@ -483,7 +483,7 @@ namespace
         const auto scheduler{fixture.make_scheduler()};
         const auto time{selector % 1000zu};
         fixture.context.time(time);
-        ::fuzz::check(scheduler.time_in_string() == ::std::format("{}{}", time, suffix), time);
+        ::fuzz::check(scheduler.time_in_string() == ::std::format("{}{}"sv, time, suffix), time);
     }
 
     /// 触发框架断言并检查报告路径
@@ -492,7 +492,7 @@ namespace
         try
         {
             ::verilator_utils::check{}(false, "模糊测试触发的断言{}"sv, detail);
-            ::fuzz::fail("framework check did not fail");
+            ::fuzz::fail("framework check did not fail"sv);
         }
         catch(const ::verilator_utils::assertion_error& error)
         {
@@ -502,7 +502,7 @@ namespace
         try
         {
             ::verilator_utils::check{}(false);
-            ::fuzz::fail("framework check did not fail");
+            ::fuzz::fail("framework check did not fail"sv);
         }
         catch(const ::verilator_utils::assertion_error& error)
         {
@@ -646,7 +646,7 @@ namespace
         try
         {
             co_await ::verilator_utils::wait_time(::verilator_utils::femtosecond_t{half});
-            ::fuzz::fail("wait duration rounded to zero was accepted");
+            ::fuzz::fail("wait duration rounded to zero was accepted"sv);
         }
         catch(const ::verilator_utils::assertion_error& error)
         {
@@ -811,10 +811,10 @@ namespace
                     ::fuzz::check(!trace.empty());
                     ::fuzz::check(!trace.frames.empty());
                     ::fuzz::check(trace.frames.front().location.line() != 0);
-                    const auto plain{::std::format("{}", trace)};
-                    const auto detailed{::std::format("{:#}", trace)};
+                    const auto plain{::std::format("{}"sv, trace)};
+                    const auto detailed{::std::format("{:#}"sv, trace)};
                     ::fuzz::check(!plain.empty() && !detailed.empty());
-                    ::fuzz::check(::std::format("{}", trace.frames.front()) != ::std::format("{:#}", trace.frames.front()));
+                    ::fuzz::check(::std::format("{}"sv, trace.frames.front()) != ::std::format("{:#}"sv, trace.frames.front()));
                     break;
                 }
                 case op_t::clock_reset:  // 时钟与复位激励
@@ -838,7 +838,7 @@ namespace
                                         period,
                                         ::verilator_utils::femtosecond_t{current.a % 3u * ctx.precision_fs},
                                         duty_ratio);
-                                    ::fuzz::fail("invalid duty ratio was accepted");
+                                    ::fuzz::fail("invalid duty ratio was accepted"sv);
                                 }
                                 catch(const ::verilator_utils::assertion_error& error)
                                 {
@@ -980,8 +980,8 @@ namespace
                             const auto before{mailbox.num()};
                             const auto got{mailbox.try_peek()};
                             ::fuzz::check(got.has_value() == (before != 0zu));
-                            ::fuzz::check(!::std::format("{}", mailbox).empty());
-                            ::fuzz::check(!::std::format("{:#}", mailbox).empty());
+                            ::fuzz::check(!::std::format("{}"sv, mailbox).empty());
+                            ::fuzz::check(!::std::format("{:#}"sv, mailbox).empty());
                             break;
                         }
                         case mailbox_op_t::total_ops: ::std::unreachable();  // 取模映射不会产生该取值
@@ -997,7 +997,7 @@ namespace
                     try
                     {
                         co_await ::verilator_utils::max_eval_time(duration);
-                        ::fuzz::fail("max_eval_time did not time out");
+                        ::fuzz::fail("max_eval_time did not time out"sv);
                     }
                     catch(const ::verilator_utils::eval_timeout_exception& error)
                     {
@@ -1028,7 +1028,7 @@ namespace
                             try
                             {
                                 co_await pool.join_all();
-                                ::fuzz::fail("join_all accepted an empty pool");
+                                ::fuzz::fail("join_all accepted an empty pool"sv);
                             }
                             catch(const ::verilator_utils::assertion_error& error)
                             {
@@ -1131,7 +1131,7 @@ namespace
                                 {
                                     const auto trace{co_await ::verilator_utils::stacktrace()};
                                     ::fuzz::check(!trace.frames.empty());
-                                    ::fuzz::check(!::std::format("{}", trace).empty());
+                                    ::fuzz::check(!::std::format("{}"sv, trace).empty());
                                     // doctest的值转换接口
                                     ::fuzz::check(
                                         ::doctest::StringMaker<::verilator_utils::coroutine_stacktrace>::convert(trace).size() !=
@@ -1142,21 +1142,21 @@ namespace
                                     // 协程类型枚举的格式化
                                     using coroutine_type = ::verilator_utils::detail::promise_base::coroutine_type_enum;
                                     const auto type{static_cast<coroutine_type>(current.a % 3u)};
-                                    ::fuzz::check(!::std::format("{}", type).empty());
+                                    ::fuzz::check(!::std::format("{}"sv, type).empty());
                                     // 空栈回溯与手工构造的栈帧：覆盖帧编号宽度的空值分支与三参数帧构造
                                     const ::verilator_utils::coroutine_stacktrace empty_trace{};
-                                    ::fuzz::check(!::std::format("{}", empty_trace).empty());
-                                    ::fuzz::check(!::std::format("{:#}", empty_trace).empty());
+                                    ::fuzz::check(!::std::format("{}"sv, empty_trace).empty());
+                                    ::fuzz::check(!::std::format("{:#}"sv, empty_trace).empty());
                                     ::verilator_utils::coroutine_stacktrace manual{};
                                     manual.frames.emplace_back(nullptr,
                                                                ::std::source_location::current(),
                                                                coroutine_type::sub_coroutine);
-                                    ::fuzz::check(!::std::format("{}", manual).empty());
+                                    ::fuzz::check(!::std::format("{}"sv, manual).empty());
                                     // 非法格式符与未闭合的格式串必须被格式化器拒绝
                                     try
                                     {
-                                        (void)::std::vformat("{:x}", ::std::make_format_args(trace, type));
-                                        ::fuzz::fail("invalid format specifier was accepted");
+                                        (void)::std::vformat("{:x}"sv, ::std::make_format_args(trace, type));
+                                        ::fuzz::fail("invalid format specifier was accepted"sv);
                                     }
                                     catch(const ::std::format_error& error)
                                     {
@@ -1164,8 +1164,8 @@ namespace
                                     }
                                     try
                                     {
-                                        (void)::std::vformat("{:#", ::std::make_format_args(trace));
-                                        ::fuzz::fail("unterminated format string was accepted");
+                                        (void)::std::vformat("{:#"sv, ::std::make_format_args(trace));
+                                        ::fuzz::fail("unterminated format string was accepted"sv);
                                     }
                                     catch(const ::std::format_error& error)
                                     {
@@ -1187,7 +1187,7 @@ namespace
                                         try
                                         {
                                             co_await ::verilator_utils::wait_eval_stage(*ctx.scheduler, stage);
-                                            ::fuzz::fail("unwaitable eval stage was accepted");
+                                            ::fuzz::fail("unwaitable eval stage was accepted"sv);
                                         }
                                         catch(const ::verilator_utils::assertion_error& error)
                                         {
@@ -1208,7 +1208,7 @@ namespace
                                         ::std::make_exception_ptr(::probe_error{.value = static_cast<int>(current.a % 7u)}),
                                         trace};
                                     ::fuzz::check(!error.stacktrace().empty());
-                                    ::fuzz::check(::std::string{error.what()}.contains("Coroutine stack trace"));
+                                    ::fuzz::check(::std::string{error.what()}.contains("Coroutine stack trace"sv));
                                     break;
                                 }
                                 case misc_op_t::wait_rounding: co_await ::check_wait_rounding(ctx, current.a); break;
@@ -1219,7 +1219,7 @@ namespace
                                     try
                                     {
                                         ::verilator_utils::check{}(false, "模糊测试栈回溯断言{}"sv, current.a);
-                                        ::fuzz::fail("framework check did not fail");
+                                        ::fuzz::fail("framework check did not fail"sv);
                                     }
                                     catch(const ::verilator_utils::assertion_error& error)
                                     {
@@ -1423,7 +1423,7 @@ namespace
         catch(const ::std::runtime_error& error)
         {
             // 调度器退出时仍有挂起条目：检查死锁诊断后结束仿真
-            ::fuzz::check(::std::string_view{error.what()}.contains("检测到死锁"));
+            ::fuzz::check(::std::string_view{error.what()}.contains("检测到死锁"sv));
             scheduler.finish();
         }
         // 无论是否经由异常退出，看门狗都保证仿真已经结束

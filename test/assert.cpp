@@ -59,7 +59,7 @@ TEST_SUITE("verilator_utils/assert")
 
         try
         {
-            ::verilator_utils::check{}(false, "字面量消息");
+            ::verilator_utils::check{}(false, "字面量消息"sv);
         }
         catch(const ::verilator_utils::assertion_error& error)
         {

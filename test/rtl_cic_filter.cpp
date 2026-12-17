@@ -7,20 +7,21 @@ import verilator_utils.full;
 
 namespace
 {
-    using namespace verilator_utils;
-    using dut_t = unit_test_rtl_cic_filter_verilator;
+    using namespace ::verilator_utils;
+    using namespace ::std::string_view_literals;
+    using dut_t = ::unit_test_rtl_cic_filter_verilator;
     using dut_context_t = dut_context<dut_t, VERILATOR_TRACER>;
 
     struct port_t
     {
-        bit_slice<CData> clk;
-        bit_slice<CData> rst;
-        bit_slice<CData> i_valid;
-        vector_slice<SData> in;
-        vector_slice<SData> out;
-        bit_slice<CData> o_valid;
+        bit_slice<::CData> clk;
+        bit_slice<::CData> rst;
+        bit_slice<::CData> i_valid;
+        vector_slice<::SData> in;
+        vector_slice<::SData> out;
+        bit_slice<::CData> o_valid;
 
-        using data_t = std::int16_t;
+        using data_t = ::std::int16_t;
         constexpr static auto width{16zu};
         constexpr static packed_format data_format{width, dec_signed};
         /// 误差容限
@@ -42,16 +43,16 @@ TEST_SUITE("cic_filter")
             {.coverage = true, .time_precision = verilator_time_unit::ns}
         };
         port_t port{ctx.dut()};
-        npy::npzfilereader reader{ctx.binary_path().parent_path() / "cic_filter.npz"sv};
-        using tensor_t = npy::tensor<port_t::data_t>;
-        auto origin_signal{reader.read<tensor_t>("x.npy")};
-        auto filtered_signal{reader.read<tensor_t>("y.npy")};
+        ::npy::npzfilereader reader{ctx.binary_path().parent_path() / "cic_filter.npz"sv};
+        using tensor_t = ::npy::tensor<port_t::data_t>;
+        auto origin_signal{reader.read<tensor_t>(::std::string{"x.npy"sv})};
+        auto filtered_signal{reader.read<tensor_t>(::std::string{"y.npy"sv})};
 
         ctx.add_task(generate_clock(port.clk, 2_ns));
         ctx.add_task(generate_reset(port.rst, port.clk));
         const auto do_stimulate{[&] -> task<void> {
             co_await wait_reset_finish(port.rst);
-            for(std::int16_t input: origin_signal)
+            for(::std::int16_t input: origin_signal)
             {
                 co_await wait_stimulate(port.clk);
                 port.i_valid = 1;
@@ -61,10 +62,11 @@ TEST_SUITE("cic_filter")
         ctx.add_task(do_stimulate());
         const auto do_verify{[&] -> task<void> {
             co_await wait_reset_finish(port.rst);
-            for(std::int64_t output: filtered_signal)
+            for(::std::int64_t output: filtered_signal)
             {
                 // o_valid是一个脉冲信号，将其作为检查的触发源
-                co_await verify_at(port.o_valid, [&] { CHECK_EQ(port_t::tol(output), port.out.to_underlying<std::int64_t>()); });
+                co_await verify_at(port.o_valid,
+                                   [&] { CHECK_EQ(port_t::tol(output), port.out.to_underlying<::std::int64_t>()); });
             }
             co_await eval_finish();
         }};

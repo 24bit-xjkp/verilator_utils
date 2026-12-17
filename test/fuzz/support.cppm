@@ -4,6 +4,11 @@ module;
 export module fuzz_support;
 export import verilator_utils.full;
 
+namespace
+{
+    using namespace ::std::string_view_literals;
+}
+
 namespace fuzz::detail
 {
     /**
@@ -129,7 +134,7 @@ export namespace fuzz
      */
     [[noreturn]] void fail(::std::string_view message) noexcept
     {
-        ::fuzz::detail::report("fuzz: invariant violated: {}\n", message);
+        ::fuzz::detail::report("fuzz: invariant violated: {}\n"sv, message);
         ::std::abort();
     }
 
@@ -141,7 +146,7 @@ export namespace fuzz
      */
     [[noreturn]] void fail(::std::string_view message, ::std::uint64_t detail) noexcept
     {
-        ::fuzz::detail::report("fuzz: invariant violated: {} (detail={})\n", message, detail);
+        ::fuzz::detail::report("fuzz: invariant violated: {} (detail={})\n"sv, message, detail);
         ::std::abort();
     }
 
@@ -154,7 +159,7 @@ export namespace fuzz
     void check(bool condition, ::std::source_location location = ::std::source_location::current()) noexcept
     {
         if(condition) [[likely]] { return; }
-        ::fuzz::detail::report("fuzz: invariant violated at {}:{}: {}\n",
+        ::fuzz::detail::report("fuzz: invariant violated at {}:{}: {}\n"sv,
                                location.file_name(),
                                location.line(),
                                location.function_name());
@@ -173,7 +178,10 @@ export namespace fuzz
                ::std::source_location location = ::std::source_location::current()) noexcept
     {
         if(condition) [[likely]] { return; }
-        ::fuzz::detail::report("fuzz: invariant violated at {}:{} (detail={})\n", location.file_name(), location.line(), detail);
+        ::fuzz::detail::report("fuzz: invariant violated at {}:{} (detail={})\n"sv,
+                               location.file_name(),
+                               location.line(),
+                               detail);
         ::std::abort();
     }
 

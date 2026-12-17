@@ -7,30 +7,31 @@ import verilator_utils.full;
 
 namespace
 {
-    using namespace verilator_utils;
-    using dut_t = unit_test_rtl_fir_filter_wrapper_verilator;
+    using namespace ::verilator_utils;
+    using namespace ::std::string_view_literals;
+    using dut_t = ::unit_test_rtl_fir_filter_wrapper_verilator;
     using dut_context_t = dut_context<dut_t, VERILATOR_TRACER>;
 
     struct port_t
     {
         constexpr static auto filter_num{4zu};
-        bit_slice<CData> clk;
-        bit_slice<CData> rst;
-        bit_slice<CData> i_valid;
-        vector_slice<SData> in;
-        unpacked_array<SData, filter_num> out;
-        unpacked_array<CData, filter_num> o_valid;
+        bit_slice<::CData> clk;
+        bit_slice<::CData> rst;
+        bit_slice<::CData> i_valid;
+        vector_slice<::SData> in;
+        unpacked_array<::SData, filter_num> out;
+        unpacked_array<::CData, filter_num> o_valid;
 
-        using data_t = std::int16_t;
+        using data_t = ::std::int16_t;
         constexpr static auto width{16zu};
         constexpr static packed_format data_format{width, dec_signed};
         /// 误差容限
         constexpr static approx tol{1z, 5e-3};
         /// 实际并行度
-        constexpr static std::array parallel{4zu * 2, 5zu * 2, 6zu, 8zu};
+        constexpr static ::std::array parallel{4zu * 2, 5zu * 2, 6zu, 8zu};
         /// 滤波器点数
         constexpr static auto taps{31zu};
-        constexpr static auto min_parallel{std::ranges::min(parallel)};
+        constexpr static auto min_parallel{::std::ranges::min(parallel)};
         /// 计算周期数
         constexpr static auto cycles{(taps + min_parallel - 1) / min_parallel};
 
@@ -50,22 +51,22 @@ TEST_SUITE("fir_filter")
             {.coverage = true, .time_precision = verilator_time_unit::ns}
         };
         port_t port{ctx.dut()};
-        npy::npzfilereader reader{ctx.binary_path().parent_path() / "fir_filter.npz"sv};
-        using tensor_t = npy::tensor<port_t::data_t>;
-        const auto origin_signal{reader.read<tensor_t>("x.npy")};
-        const auto filtered_signal{reader.read<tensor_t>("y.npy")};
-        const auto shifted_filtered_signal{reader.read<tensor_t>("shifted_y.npy")};
+        ::npy::npzfilereader reader{ctx.binary_path().parent_path() / "fir_filter.npz"sv};
+        using tensor_t = ::npy::tensor<port_t::data_t>;
+        const auto origin_signal{reader.read<tensor_t>(::std::string{"x.npy"sv})};
+        const auto filtered_signal{reader.read<tensor_t>(::std::string{"y.npy"sv})};
+        const auto shifted_filtered_signal{reader.read<tensor_t>(::std::string{"shifted_y.npy"sv})};
 
         ctx.add_task(generate_clock(port.clk, 2_ns));
         ctx.add_task(generate_reset(port.rst, port.clk));
         const auto do_stimulate{[&] -> task<void> {
             co_await wait_reset_finish(port.rst);
-            for(const std::int16_t input: origin_signal)
+            for(const ::std::int16_t input: origin_signal)
             {
                 co_await wait_stimulate(port.clk);
                 port.i_valid = 1;
                 port.in = width_cast(input, port_t::width);
-                for(const auto _: std::views::iota(0zu, port_t::cycles - 1))
+                for(const auto _: ::std::views::iota(0zu, port_t::cycles - 1))
                 {
                     co_await wait_stimulate(port.clk);
                     port.i_valid = 0;
@@ -74,22 +75,22 @@ TEST_SUITE("fir_filter")
         }};
         ctx.add_task(do_stimulate());
 
-        const auto verify_a_port{[&](std::size_t filter_index) -> task<void> {
+        const auto verify_a_port{[&](::std::size_t filter_index) -> task<void> {
             co_await wait_reset_finish(port.rst);
             const auto& ref{filter_index >= 2 ? shifted_filtered_signal : filtered_signal};
-            for(const std::int64_t output: ref)
+            for(const ::std::int64_t output: ref)
             {
                 // o_valid是一个脉冲信号，将其作为检查的触发源
                 const auto o_valid{port.o_valid[filter_index][0]};
                 co_await verify_at(o_valid, [&] {
                     CAPTURE(filter_index);
-                    CHECK_EQ(port_t::tol(output), port.out[filter_index].to_underlying<std::int64_t>());
+                    CHECK_EQ(port_t::tol(output), port.out[filter_index].to_underlying<::std::int64_t>());
                 });
             }
         }};
         const auto do_verify{[&] -> task<void> {
             auto pool{co_await spawn_pool()};
-            for(const auto i: std::views::iota(0zu, port_t::filter_num)) { pool.add_task(verify_a_port(i)); }
+            for(const auto i: ::std::views::iota(0zu, port_t::filter_num)) { pool.add_task(verify_a_port(i)); }
             co_await pool.join_all();
 
             co_await wait_stimulate(port.clk);

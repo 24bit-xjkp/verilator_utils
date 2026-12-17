@@ -3,6 +3,8 @@ import fuzz_support;
 
 namespace
 {
+    using namespace ::std::string_view_literals;
+
     /**
      * @brief 框架工具的操作码
      */
@@ -189,9 +191,9 @@ namespace
     /// 测试DUT上下文统计信息的格式化
     void fuzz_dut_context_stats(::fuzz::reader& input)
     {
-        const ::verilator_utils::dut_context_stats stats{.simtime_str = ::std::format("{}fs", input.u64()),
+        const ::verilator_utils::dut_context_stats stats{.simtime_str = ::std::format("{}fs"sv, input.u64()),
                                                          .speed_str =
-                                                             ::std::format("{:.3f}ns/s", static_cast<double>(input.u64())),
+                                                             ::std::format("{:.3f}ns/s"sv, static_cast<double>(input.u64())),
                                                          .threads = static_cast<::std::size_t>(input.u64()),
                                                          .simtime = static_cast<double>(input.u64()),
                                                          .walltime = static_cast<double>(input.u64()) / 1000.,
@@ -200,14 +202,14 @@ namespace
                                                          .memory_peak = static_cast<double>(input.u64()) / 1024.};
 
         // 统计信息的格式化：parse与format两条路径
-        ::fuzz::check(!::std::format("{}", stats).empty());
+        ::fuzz::check(!::std::format("{}"sv, stats).empty());
         // doctest的值转换接口
         ::fuzz::check(::doctest::StringMaker<::verilator_utils::dut_context_stats>::convert(stats).size() != 0zu);
         // 不支持的格式符必须被格式化器拒绝
         try
         {
-            (void)::std::vformat("{:x}", ::std::make_format_args(stats));
-            ::fuzz::fail("invalid format specifier was accepted");
+            (void)::std::vformat("{:x}"sv, ::std::make_format_args(stats));
+            ::fuzz::fail("invalid format specifier was accepted"sv);
         }
         catch(const ::std::format_error& error)
         {

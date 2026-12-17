@@ -37,7 +37,7 @@ TEST_SUITE("verilator_utils/sync")
 
     TEST_CASE("mailbox nonblocking operations preserve FIFO order and capacity")
     {
-        const scheduler_fixture fixture{};
+        const ::scheduler_fixture fixture{};
         ::verilator_utils::mailbox<int> mailbox{2};
 
         bool put1{};
@@ -74,7 +74,7 @@ TEST_SUITE("verilator_utils/sync")
 
     TEST_CASE("unbounded mailbox accepts move-only values")
     {
-        const scheduler_fixture fixture{};
+        const ::scheduler_fixture fixture{};
         ::verilator_utils::mailbox<::std::unique_ptr<int>> mailbox{};
 
         bool put_succeeded{};
@@ -127,7 +127,7 @@ TEST_SUITE("verilator_utils/sync")
 
     TEST_CASE("mailbox formatter renders values and detailed state")
     {
-        const scheduler_fixture fixture{};
+        const ::scheduler_fixture fixture{};
         using mailbox_t = ::verilator_utils::mailbox<int>;
         static_assert(::std::formattable<mailbox_t, char>);
 
@@ -140,7 +140,8 @@ TEST_SUITE("verilator_utils/sync")
         // 嵌套参数动态选择是否输出详细信息
         CHECK_EQ(::std::format("{:{}}"sv, bounded_mailbox, false), "[10, 20]"sv);
         CHECK_EQ(::std::format("{:{}}"sv, bounded_mailbox, true), "{max_count: 3, value: [10, 20]}"sv);
-        CHECK_EQ(::doctest::StringMaker<mailbox_t>::convert(bounded_mailbox), "{max_count: 3, value: [10, 20]}");
+        CHECK_EQ(::std::string{::doctest::StringMaker<mailbox_t>::convert(bounded_mailbox).c_str()},
+                 "{max_count: 3, value: [10, 20]}"sv);
 
         mailbox_t empty_mailbox{};
         CHECK_EQ(::std::format("{:#}"sv, empty_mailbox), "{max_count: 0, value: []}"sv);
@@ -400,7 +401,8 @@ TEST_SUITE("verilator_utils/sync")
         // 嵌套参数动态选择是否输出详细信息
         CHECK_EQ(::std::format("{:{}}"sv, delay_line, false), "[1, 2, 3]"sv);
         CHECK_EQ(::std::format("{:{}}"sv, delay_line, true), "{depth: 3, reg: [1, 2, 3]}"sv);
-        CHECK_EQ(::doctest::StringMaker<shift_register_t>::convert(delay_line), "{depth: 3, reg: [1, 2, 3]}");
+        CHECK_EQ(::std::string{::doctest::StringMaker<shift_register_t>::convert(delay_line).c_str()},
+                 "{depth: 3, reg: [1, 2, 3]}"sv);
     }
 
     TEST_CASE("shift_register formatter rejects unsupported format specifiers")
@@ -436,7 +438,7 @@ TEST_SUITE("verilator_utils/sync")
 
     TEST_CASE("mailbox get and peek wait until a value is available")
     {
-        scheduler_fixture fixture{};
+        ::scheduler_fixture fixture{};
         auto scheduler{fixture.make_scheduler()};
         ::verilator_utils::mailbox<int> mailbox{};
         const int* peeked{};
@@ -465,7 +467,7 @@ TEST_SUITE("verilator_utils/sync")
 
     TEST_CASE("const mailbox peek operations preserve const reference identity")
     {
-        scheduler_fixture fixture{};
+        ::scheduler_fixture fixture{};
         auto scheduler{fixture.make_scheduler()};
         ::verilator_utils::mailbox<int> mailbox{};
         const auto& const_mailbox{mailbox};
@@ -496,7 +498,7 @@ TEST_SUITE("verilator_utils/sync")
 
     TEST_CASE("bounded mailbox put waits for available capacity")
     {
-        scheduler_fixture fixture{};
+        ::scheduler_fixture fixture{};
         auto scheduler{fixture.make_scheduler()};
         ::verilator_utils::mailbox<int> mailbox{1};
         bool producer_completed{};
@@ -546,7 +548,7 @@ TEST_SUITE("verilator_utils/sync")
 
     TEST_CASE("semaphore get waits for enough keys")
     {
-        scheduler_fixture fixture{};
+        ::scheduler_fixture fixture{};
         auto scheduler{fixture.make_scheduler()};
         ::verilator_utils::semaphore semaphore{1};
         bool acquired{};
@@ -568,7 +570,7 @@ TEST_SUITE("verilator_utils/sync")
 
     TEST_CASE("semaphore grants blocked waiters in ticket order")
     {
-        scheduler_fixture fixture{};
+        ::scheduler_fixture fixture{};
         auto scheduler{fixture.make_scheduler()};
         ::verilator_utils::semaphore semaphore{};
         ::std::vector<int> acquisition_order;
@@ -594,7 +596,7 @@ TEST_SUITE("verilator_utils/sync")
 
     TEST_CASE("semaphore get returns immediately when the count already suffices")
     {
-        scheduler_fixture fixture{};
+        ::scheduler_fixture fixture{};
         auto scheduler{fixture.make_scheduler()};
         ::verilator_utils::semaphore semaphore{3};
         bool acquired{};
@@ -613,7 +615,7 @@ TEST_SUITE("verilator_utils/sync")
 
     TEST_CASE("semaphore reserves permits for queued waiters before waking them")
     {
-        scheduler_fixture fixture{};
+        ::scheduler_fixture fixture{};
         auto scheduler{fixture.make_scheduler()};
         ::verilator_utils::semaphore semaphore{};
         ::std::vector<int> acquisition_order;
@@ -647,7 +649,7 @@ TEST_SUITE("verilator_utils/sync")
 
     TEST_CASE("semaphore grants multiple queued waiters from a single put in FIFO order")
     {
-        scheduler_fixture fixture{};
+        ::scheduler_fixture fixture{};
         auto scheduler{fixture.make_scheduler()};
         ::verilator_utils::semaphore semaphore{};
         ::std::vector<int> acquisition_order;
@@ -680,7 +682,7 @@ TEST_SUITE("verilator_utils/sync")
 
     TEST_CASE("semaphore keeps FIFO order when the head waiter needs more permits than are available")
     {
-        scheduler_fixture fixture{};
+        ::scheduler_fixture fixture{};
         auto scheduler{fixture.make_scheduler()};
         ::verilator_utils::semaphore semaphore{};
         ::std::vector<int> acquisition_order;
@@ -720,18 +722,18 @@ TEST_SUITE("verilator_utils/sync")
     {
         ::std::size_t destroyed{};
         {
-            scheduler_fixture fixture{};
+            ::scheduler_fixture fixture{};
             auto scheduler{fixture.make_scheduler()};
             // 同步体在调度器之后声明，因此先于调度器析构：此时仿真已结束，
             // 被唤醒的等待者不得再访问已析构的同步体
             ::verilator_utils::semaphore semaphore{};
 
             const auto waiter{[&](this auto) -> ::verilator_utils::task<void> {
-                const frame_destruction_counter counter{&destroyed};
+                const ::frame_destruction_counter counter{&destroyed};
                 co_await semaphore.get();
             }};
             const auto finish{[&](this auto) -> ::verilator_utils::task<void> {
-                const frame_destruction_counter counter{&destroyed};
+                const ::frame_destruction_counter counter{&destroyed};
                 co_await ::verilator_utils::wait_time(1_ns);
                 co_await ::verilator_utils::eval_finish();
             }};
@@ -750,7 +752,7 @@ TEST_SUITE("verilator_utils/sync")
     {
         ::std::size_t destroyed{};
         {
-            scheduler_fixture fixture{};
+            ::scheduler_fixture fixture{};
             // 同步体比调度器长寿：调度器析构时回收挂起任务，并向同步体解除绑定，
             // 因此同步体析构时不应再访问已经析构的调度器
             ::verilator_utils::semaphore semaphore{};
@@ -758,11 +760,11 @@ TEST_SUITE("verilator_utils/sync")
                 auto scheduler{fixture.make_scheduler()};
 
                 const auto waiter{[&](this auto) -> ::verilator_utils::task<void> {
-                    const frame_destruction_counter counter{&destroyed};
+                    const ::frame_destruction_counter counter{&destroyed};
                     co_await semaphore.get();
                 }};
                 const auto finish{[&](this auto) -> ::verilator_utils::task<void> {
-                    const frame_destruction_counter counter{&destroyed};
+                    const ::frame_destruction_counter counter{&destroyed};
                     co_await ::verilator_utils::wait_time(1_ns);
                     co_await ::verilator_utils::eval_finish();
                 }};
@@ -781,7 +783,7 @@ TEST_SUITE("verilator_utils/sync")
 
     TEST_CASE("semaphore get enqueues behind queued waiters even when the count suffices")
     {
-        scheduler_fixture fixture{};
+        ::scheduler_fixture fixture{};
         auto scheduler{fixture.make_scheduler()};
         ::verilator_utils::semaphore semaphore{};
         ::std::vector<int> acquisition_order;
@@ -818,7 +820,7 @@ TEST_SUITE("verilator_utils/sync")
 
     TEST_CASE("semaphore restores nonblocking acquisition once the queue drains")
     {
-        scheduler_fixture fixture{};
+        ::scheduler_fixture fixture{};
         auto scheduler{fixture.make_scheduler()};
         ::verilator_utils::semaphore semaphore{};
 
@@ -855,7 +857,7 @@ TEST_SUITE("verilator_utils/sync")
 
     TEST_CASE("semaphore waiters accumulate permits across multiple puts")
     {
-        scheduler_fixture fixture{};
+        ::scheduler_fixture fixture{};
         auto scheduler{fixture.make_scheduler()};
         ::verilator_utils::semaphore semaphore{};
         bool acquired{};
@@ -891,7 +893,7 @@ TEST_SUITE("verilator_utils/sync")
 
     TEST_CASE("semaphore grants a large queue of waiters without losing or duplicating permits")
     {
-        scheduler_fixture fixture{};
+        ::scheduler_fixture fixture{};
         auto scheduler{fixture.make_scheduler()};
         ::verilator_utils::semaphore semaphore{};
         // 超过semaphore内部suspend_queue的回收水位线，强制触发前缀回收路径
@@ -922,7 +924,7 @@ TEST_SUITE("verilator_utils/sync")
 
     TEST_CASE("semaphore reclaims queue storage for very large waiter queues")
     {
-        scheduler_fixture fixture{};
+        ::scheduler_fixture fixture{};
         auto scheduler{fixture.make_scheduler()};
         ::verilator_utils::semaphore semaphore{};
         // 等待者数量足够多，使前缀回收后的空闲容量达到收缩阈值，触发shrink_to_fit
@@ -950,7 +952,7 @@ TEST_SUITE("verilator_utils/sync")
 
     TEST_CASE("mailbox put rechecks capacity when a peer producer fills the freed slot")
     {
-        scheduler_fixture fixture{};
+        ::scheduler_fixture fixture{};
         auto scheduler{fixture.make_scheduler()};
         ::verilator_utils::mailbox<int> mailbox{2};
         ::std::size_t completed_count{};
@@ -1016,7 +1018,7 @@ TEST_SUITE("verilator_utils/sync")
 
     TEST_CASE("mailbox get rechecks emptiness when a peer consumer takes the only item")
     {
-        scheduler_fixture fixture{};
+        ::scheduler_fixture fixture{};
         auto scheduler{fixture.make_scheduler()};
         ::verilator_utils::mailbox<int> mailbox{};
         int first_received{};
@@ -1051,7 +1053,7 @@ TEST_SUITE("verilator_utils/sync")
 
     TEST_CASE("mailbox peek rechecks emptiness when a consumer removes the only item")
     {
-        scheduler_fixture fixture{};
+        ::scheduler_fixture fixture{};
         auto scheduler{fixture.make_scheduler()};
         ::verilator_utils::mailbox<int> mailbox{};
         int received{};
@@ -1092,7 +1094,7 @@ TEST_SUITE("verilator_utils/sync")
 
     TEST_CASE("concurrent mailbox producers and consumers converge without exceeding capacity")
     {
-        scheduler_fixture fixture{};
+        ::scheduler_fixture fixture{};
         auto scheduler{fixture.make_scheduler()};
         ::verilator_utils::mailbox<int> mailbox{3};
         constexpr static ::std::size_t producer_count{4};
@@ -1135,7 +1137,7 @@ TEST_SUITE("verilator_utils/sync")
 
     TEST_CASE("event suspends waiters until notify_all wakes every waiter in order")
     {
-        scheduler_fixture fixture{};
+        ::scheduler_fixture fixture{};
         auto scheduler{fixture.make_scheduler()};
         ::verilator_utils::event event{};
         ::std::vector<int> wake_order;
@@ -1159,7 +1161,7 @@ TEST_SUITE("verilator_utils/sync")
 
     TEST_CASE("event notify_one wakes the oldest waiter and preserves FIFO order")
     {
-        scheduler_fixture fixture{};
+        ::scheduler_fixture fixture{};
         auto scheduler{fixture.make_scheduler()};
         ::verilator_utils::event event{};
         ::std::vector<int> wake_order;
@@ -1190,7 +1192,7 @@ TEST_SUITE("verilator_utils/sync")
 
     TEST_CASE("event is edge-triggered and does not latch missed notifications")
     {
-        scheduler_fixture fixture{};
+        ::scheduler_fixture fixture{};
         auto scheduler{fixture.make_scheduler()};
         ::verilator_utils::event event{};
 
@@ -1215,7 +1217,7 @@ TEST_SUITE("verilator_utils/sync")
 
     TEST_CASE("event notify_one on an empty queue is a safe no-op")
     {
-        scheduler_fixture fixture{};
+        ::scheduler_fixture fixture{};
         auto scheduler{fixture.make_scheduler()};
         ::verilator_utils::event event{};
 
@@ -1239,7 +1241,7 @@ TEST_SUITE("verilator_utils/sync")
 
     TEST_CASE("event notify_all on an empty queue is a safe no-op")
     {
-        scheduler_fixture fixture{};
+        ::scheduler_fixture fixture{};
         auto scheduler{fixture.make_scheduler()};
         ::verilator_utils::event event{};
 
@@ -1263,7 +1265,7 @@ TEST_SUITE("verilator_utils/sync")
 
     TEST_CASE("event can be awaited again after each notification")
     {
-        scheduler_fixture fixture{};
+        ::scheduler_fixture fixture{};
         auto scheduler{fixture.make_scheduler()};
         ::verilator_utils::event event{};
         ::std::size_t wake_count{};
@@ -1290,7 +1292,7 @@ TEST_SUITE("verilator_utils/sync")
 
     TEST_CASE("event handshake between producer and consumer converges")
     {
-        scheduler_fixture fixture{};
+        ::scheduler_fixture fixture{};
         auto scheduler{fixture.make_scheduler()};
         constexpr static ::std::size_t item_count{5};
         ::verilator_utils::event data_ready{};
@@ -1331,7 +1333,7 @@ TEST_SUITE("verilator_utils/sync")
 
     TEST_CASE("event wakes a large batch of waiters and stays usable afterwards")
     {
-        scheduler_fixture fixture{};
+        ::scheduler_fixture fixture{};
         auto scheduler{fixture.make_scheduler()};
         ::verilator_utils::event event{};
         // 等待者数量使挂起队列的空闲容量达到收缩阈值：erase_watermark为256，shrink_watermark为其4倍
@@ -1366,7 +1368,7 @@ TEST_SUITE("verilator_utils/sync")
 
     TEST_CASE("canceling a task blocked on a semaphore cleans up its queue entry")
     {
-        scheduler_fixture fixture{};
+        ::scheduler_fixture fixture{};
         auto scheduler{fixture.make_scheduler()};
         ::verilator_utils::semaphore semaphore{};
         ::verilator_utils::task<void>::promise_type* child_promise{};
@@ -1412,7 +1414,7 @@ TEST_SUITE("verilator_utils/sync")
 
     TEST_CASE("event reclaims the storage of already notified waiters")
     {
-        scheduler_fixture fixture{};
+        ::scheduler_fixture fixture{};
         auto scheduler{fixture.make_scheduler()};
         ::verilator_utils::event event{};
         ::std::size_t completed{};
@@ -1442,7 +1444,7 @@ TEST_SUITE("verilator_utils/sync")
 
     TEST_CASE("a semaphore waiter released after the simulation finished cleans up its queue entry")
     {
-        scheduler_fixture fixture{};
+        ::scheduler_fixture fixture{};
         auto scheduler{fixture.make_scheduler()};
         ::verilator_utils::semaphore semaphore{};
         bool waiter_resumed{};

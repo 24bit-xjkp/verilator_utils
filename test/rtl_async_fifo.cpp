@@ -6,21 +6,21 @@ import verilator_utils.full;
 
 namespace
 {
-    using namespace verilator_utils;
-    using dut_t = unit_test_rtl_async_fifo_verilator;
+    using namespace ::verilator_utils;
+    using dut_t = ::unit_test_rtl_async_fifo_verilator;
     using dut_context_t = dut_context<dut_t, VERILATOR_TRACER>;
 
     struct port_t
     {
-        bit_slice<CData> rst;
-        bit_slice<CData> i_clk;
-        bit_slice<CData> i_valid;
-        bit_slice<CData> i_ready;
-        vector_slice<CData> i_data;
-        bit_slice<CData> o_clk;
-        bit_slice<CData> o_valid;
-        bit_slice<CData> o_ready;
-        vector_slice<CData> o_data;
+        bit_slice<::CData> rst;
+        bit_slice<::CData> i_clk;
+        bit_slice<::CData> i_valid;
+        bit_slice<::CData> i_ready;
+        vector_slice<::CData> i_data;
+        bit_slice<::CData> o_clk;
+        bit_slice<::CData> o_valid;
+        bit_slice<::CData> o_ready;
+        vector_slice<::CData> o_data;
         constexpr static auto width{8zu};
         constexpr static auto depth{8zu};
 
@@ -34,22 +34,22 @@ namespace
 
     struct reference_module
     {
-        using wrapper_t = format_wrapper<std::uint64_t>;
+        using wrapper_t = format_wrapper<::std::uint64_t>;
 
         explicit reference_module(port_t& port) noexcept : port{port} {}
 
     private:
         constexpr static auto address_mask{port_t::depth - 1zu};
         constexpr static auto index_mask{(port_t::depth << 1zu) - 1zu};
-        constexpr static auto index_width{std::bit_width(index_mask)};
+        constexpr static auto index_width{::std::bit_width(index_mask)};
         constexpr static wrapper_t default_index{0, index_width};
-        std::array<std::uint8_t, port_t::depth> ram{};
+        ::std::array<::std::uint8_t, port_t::depth> ram{};
         ::std::uint64_t synced_i_index_r{};
         ::std::uint64_t i_index_r{};
         ::std::uint64_t synced_o_index_r{};
         ::std::uint64_t o_index_r{};
         port_t& port;
-        std::optional<wrapper_t> o_data_r{};
+        ::std::optional<wrapper_t> o_data_r{};
         bool o_valid_r{};
 
     public:
@@ -71,8 +71,8 @@ namespace
             select_clock clk{};
             clk.add_clock(port.i_clk);
             clk.add_clock(port.o_clk);
-            shift_register<std::uint64_t> i_delay_line{1, index_width, hex};
-            shift_register<std::uint64_t> o_delay_line{1, index_width, hex};
+            shift_register<::std::uint64_t> i_delay_line{1, index_width, hex};
+            shift_register<::std::uint64_t> o_delay_line{1, index_width, hex};
 
             co_await wait_reset_finish(port.rst);
             while(true)
@@ -192,12 +192,12 @@ namespace
     constexpr auto rst_period{2_ns * 7zu * 13zu};
     constexpr dut_context_option option{.coverage = true, .time_precision = verilator_time_unit::ns};
 
-    using dist_t = std::uniform_int_distribution<std::size_t>;
+    using dist_t = ::std::uniform_int_distribution<::std::size_t>;
 
     task<void> do_verify_random(dut_context_t& ctx, port_t& port, dist_t i_dist, dist_t o_dist)
     {
         const auto seed{ctx.seed()};
-        std::mt19937_64 engin{seed};
+        ::std::mt19937_64 engin{seed};
         reference_module ref{port};
         co_await add_task(ref.eval());
         auto pool{co_await spawn_pool()};
@@ -206,7 +206,7 @@ namespace
 
         const auto do_write_random{[&] -> task<void> {
             co_await wait_reset_finish(port.rst);
-            CData cnt{};
+            ::CData cnt{};
             for(; i != iters; ++i)
             {
                 co_await wait_stimulate(port.i_clk);

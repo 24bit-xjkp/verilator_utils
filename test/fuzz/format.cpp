@@ -7,6 +7,7 @@ namespace
     // 显式引入需要的名字后，才能以::开头的限定名引用它们
     using ::verilator_utils::verilator::EData;
     using ::verilator_utils::verilator::VlWide;
+    using namespace ::std::string_view_literals;
 
     /**
      * @brief 数据格式的操作码
@@ -250,7 +251,7 @@ namespace
         }
         else if(::std::holds_alternative<::verilator_utils::data_format::boolean_t>(format))
         {
-            ::fuzz::check(text == (wrapper.value() ? "true" : "false"));
+            ::fuzz::check(text == (wrapper.value() ? "true"sv : "false"sv));
         }
         else if constexpr(::std::same_as<type, float>)
         {
@@ -298,11 +299,11 @@ namespace
         wrapper.format_to(::std::back_inserter(buffer));
         ::fuzz::check(buffer == wrapper.to_string());
         // 标准格式化接口会实例化格式化器的parse路径，输出必须与to_string一致
-        ::fuzz::check(::std::format("{}", wrapper) == wrapper.to_string());
+        ::fuzz::check(::std::format("{}"sv, wrapper) == wrapper.to_string());
         try
         {
-            (void)::std::vformat("{:x}", ::std::make_format_args(wrapper));
-            ::fuzz::fail("invalid format specifier was accepted");
+            (void)::std::vformat("{:x}"sv, ::std::make_format_args(wrapper));
+            ::fuzz::fail("invalid format specifier was accepted"sv);
         }
         catch(const ::std::format_error& error)
         {
@@ -314,24 +315,24 @@ namespace
                      ::std::same_as<type, double>)
         {
             const ::verilator_utils::approx<type> tolerance{type{1}, 0.5};
-            ::fuzz::check(::std::format("{}", tolerance).contains("atol"));
+            ::fuzz::check(::std::format("{}"sv, tolerance).contains("atol"sv));
             ::fuzz::check(::doctest::StringMaker<::verilator_utils::approx<type>>::convert(tolerance).size() != 0zu);
 
             const auto comparison{tolerance(wrapper.value())};
             // 默认不输出详细说明，只输出被比较的数据
-            ::fuzz::check(::std::format("{}", comparison) == ::std::format("{}", wrapper.value()));
+            ::fuzz::check(::std::format("{}"sv, comparison) == ::std::format("{}"sv, wrapper.value()));
             // #强制输出详细说明
-            ::fuzz::check(::std::format("{:#}", comparison).contains("atol"));
+            ::fuzz::check(::std::format("{:#}"sv, comparison).contains("atol"sv));
             // 嵌套参数在格式化阶段动态选择是否输出详细说明
-            ::fuzz::check(::std::format("{:{}}", comparison, true).contains("value"));
-            ::fuzz::check(::std::format("{:{}}", comparison, false) == ::std::format("{}", wrapper.value()));
+            ::fuzz::check(::std::format("{:{}}"sv, comparison, true).contains("value"sv));
+            ::fuzz::check(::std::format("{:{}}"sv, comparison, false) == ::std::format("{}"sv, wrapper.value()));
             ::fuzz::check(::doctest::StringMaker<decltype(comparison)>::convert(comparison).size() != 0zu);
             // 嵌套参数不是bool时必须被格式化器拒绝
             const int non_boolean{1};
             try
             {
-                (void)::std::vformat("{:{}}", ::std::make_format_args(comparison, non_boolean));
-                ::fuzz::fail("non-boolean detail flag was accepted");
+                (void)::std::vformat("{:{}}"sv, ::std::make_format_args(comparison, non_boolean));
+                ::fuzz::fail("non-boolean detail flag was accepted"sv);
             }
             catch(const ::std::format_error& error)
             {
