@@ -84,8 +84,18 @@ export namespace verilator_utils
         ::std::string_view base_name{};
         /// 跟踪级别，默认值为0
         int trace_level{};
-        /// 未初始化信号的初始化方式：0为0初始化，1为全1初始化，2为随机初始化，默认值为0
-        int rand_reset{};
+        /// 未初始化信号的初始化方式枚举
+        enum class rand_reset_enum : ::std::uint8_t
+        {
+            /// 0初始化
+            zero_reset,
+            /// 全1初始化
+            one_reset,
+            /// 随机初始化
+            rand_reset,
+        }
+        /// 未初始化信号的初始化方式
+        rand_reset{rand_reset_enum::zero_reset};
         /// 命令行参数数量，默认为传递给程序的命令行参数数量，不进行过滤
         ::std::optional<int> argc{};
         /// 命令行参数数组，默认为传递给程序的命令行参数数组，不进行过滤
@@ -184,10 +194,7 @@ export namespace verilator_utils
             // NOLINTBEGIN(cppcoreguidelines-prefer-member-initializer)
             auto&& current_test{*::doctest::getContextOptions()->currentTest};
             context_ = ::std::make_unique<::VerilatedContext>();
-            ::verilator_utils::check{}(option.rand_reset >= 0 && option.rand_reset <= 2,
-                                       "合法的rand_reset取值为0~2，实际为{}"sv,
-                                       option.rand_reset);
-            context_->randReset(option.rand_reset);
+            context_->randReset(::std::to_underlying(option.rand_reset));
             context_->commandArgs(option.argc.value_or(::verilator_utils::detail::dut_context_default_args::args.size()),
                                   option.argv.value_or(::verilator_utils::detail::dut_context_default_args::args.data()));
             dut_ = ::std::make_unique<dut_t>(context_.get(),

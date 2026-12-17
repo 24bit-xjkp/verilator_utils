@@ -9,6 +9,7 @@ namespace
     using namespace verilator_utils;
     using dut_t = unit_test_rtl_rand_reset_verilator;
     using dut_context_t = dut_context<dut_t, VERILATOR_TRACER>;
+    using enum dut_context_option::rand_reset_enum;
 
     struct port_t
     {
@@ -19,7 +20,7 @@ namespace
         explicit port_t(dut_t& dut) : clk{dut.clk}, rst{dut.rst}, out{dut.out, 16} {}
     };
 
-    auto get_context(int rand_reset)
+    auto get_context(dut_context_option::rand_reset_enum rand_reset)
     {
         dut_context_t ctx{
             {.coverage = true,
@@ -56,19 +57,19 @@ TEST_SUITE("rand_reset")
 {
     TEST_CASE("zero_reset")
     {
-        auto [ctx, port]{get_context(0)};
+        auto [ctx, port]{get_context(zero_reset)};
         do_check(ctx, port, [&] { CHECK_EQ(port.out, all_zeros); });
     }
 
     TEST_CASE("one_reset")
     {
-        auto [ctx, port]{get_context(1)};
+        auto [ctx, port]{get_context(one_reset)};
         do_check(ctx, port, [&] { CHECK_EQ(port.out, all_ones); });
     }
 
     TEST_CASE("rand_reset")
     {
-        auto [ctx, port]{get_context(2)};
+        auto [ctx, port]{get_context(rand_reset)};
         do_check(ctx, port, [&] {
             CHECK_NE(port.out, all_zeros);
             CHECK_NE(port.out, all_ones);

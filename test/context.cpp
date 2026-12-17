@@ -481,7 +481,8 @@ TEST_SUITE("verilator_utils/context")
 
     TEST_CASE("rand reset option is applied to the context before the DUT is constructed")
     {
-        constexpr static ::std::array modes{0, 1, 2};
+        using enum ::verilator_utils::dut_context_option::rand_reset_enum;
+        constexpr static ::std::array modes{zero_reset, one_reset, rand_reset};
 
         for(const auto mode: modes)
         {
@@ -490,8 +491,8 @@ TEST_SUITE("verilator_utils/context")
                 {.rand_reset = mode, .argc = 0, .argv = nullptr}
             };
 
-            CHECK_EQ(ctx.context().randReset(), mode);
-            CHECK_EQ(ctx.dut().observed_rand_reset, mode);
+            CHECK_EQ(ctx.context().randReset(), ::std::to_underlying(mode));
+            CHECK_EQ(ctx.dut().observed_rand_reset, ::std::to_underlying(mode));
         }
     }
 
@@ -504,20 +505,6 @@ TEST_SUITE("verilator_utils/context")
         CHECK_EQ(ctx.context().randReset(), 0);
     }
 
-    TEST_CASE("out-of-range rand reset option is rejected")
-    {
-        constexpr static ::std::array invalid_values{-1, 3};
-
-        for(const auto value: invalid_values)
-        {
-            CAPTURE(value);
-            const ::verilator_utils::dut_context_option option{.rand_reset = value, .argc = 0, .argv = nullptr};
-            CHECK_THROWS_WITH_AS((stats_context{option}),
-                                 ::doctest::Contains{"合法的rand_reset取值为0~2"},
-                                 ::verilator_utils::assertion_error);
-        }
-    }
-
     TEST_CASE("command line rand reset option overrides the context option")
     {
         ::std::string program{"unit_test_context"};
@@ -525,7 +512,7 @@ TEST_SUITE("verilator_utils/context")
         ::std::array<char*, 2> argv{program.data(), reset_option.data()};
 
         stats_context ctx{
-            {.rand_reset = 0, .argc = 2, .argv = argv.data()}
+            {.rand_reset = ::verilator_utils::dut_context_option::rand_reset_enum::zero_reset, .argc = 2, .argv = argv.data()}
         };
 
         CHECK_EQ(ctx.context().randReset(), 1);
