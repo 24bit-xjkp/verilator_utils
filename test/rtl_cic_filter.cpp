@@ -71,6 +71,6 @@ TEST_SUITE("cic_filter")
         ctx.add_task(do_verify());
 
         ctx.loop_until_finish(60_us);
-        MESSAGE(ctx.stats());
+        if(!ctx.quiet()) { MESSAGE(ctx.stats()); }
     }
 }

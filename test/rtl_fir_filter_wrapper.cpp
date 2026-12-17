@@ -98,6 +98,6 @@ TEST_SUITE("fir_filter")
         ctx.add_task(do_verify());
 
         ctx.loop_until_finish(200_us);
-        MESSAGE(ctx.stats());
+        if(!ctx.quiet()) { MESSAGE(ctx.stats()); }
     }
 }

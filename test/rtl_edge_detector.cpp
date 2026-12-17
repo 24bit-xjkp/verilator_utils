@@ -101,6 +101,6 @@ TEST_SUITE("edge_detector")
         ctx.add_task(stimulate());
 
         ctx.loop_until_finish();
-        MESSAGE(ctx.stats());
+        if(!ctx.quiet()) { MESSAGE(ctx.stats()); }
     }
 }

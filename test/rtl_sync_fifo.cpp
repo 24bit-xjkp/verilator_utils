@@ -118,6 +118,6 @@ TEST_SUITE("sync_fifo")
         ctx.add_task(do_verify());
 
         ctx.loop_until_finish(10_us);
-        MESSAGE(ctx.stats());
+        if(!ctx.quiet()) { MESSAGE(ctx.stats()); }
     }
 }
