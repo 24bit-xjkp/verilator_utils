@@ -98,6 +98,12 @@ export namespace verilator_utils
         rand_reset{rand_reset_enum::zero_reset};
         /// 是否处于安静模式，即禁用统计信息打印
         bool quiet{};
+        /// verilator仿真错误处理方式，默认为报告并继续
+        ::verilator_utils::error_handle_enum error_handle{::verilator_utils::error_handle_enum::report};
+        /// 仿真错误数上限为0表示根据error_handle推导
+        unsigned error_limit{};
+        /// 仿真错误数上限的最大值
+        constexpr static auto max_error_limit{::verilator_utils::eval_scheduler::max_error_limit};
         /// 线程数，0表示不设置，由Verilator按模型自适应；非0值表示显式设置的线程数
         unsigned threads{};
         /// 命令行参数数量，默认为传递给程序的命令行参数数量，不进行过滤
@@ -208,7 +214,7 @@ export namespace verilator_utils
             // 覆盖dut内的timescale设置
             context_->timeprecision(::std::to_underlying(option.time_precision));
             context_->timeunit(::std::to_underlying(option.time_unit));
-            scheduler_ = ::std::make_unique<::verilator_utils::eval_scheduler>(*dut_);
+            scheduler_ = ::std::make_unique<::verilator_utils::eval_scheduler>(*dut_, option.error_handle, option.error_limit);
             base_name_ = option.base_name.empty() ? current_test.m_name : option.base_name;
 
             if constexpr(use_tracer)
@@ -356,6 +362,20 @@ export namespace verilator_utils
         void set_coverage(bool enable_coverage) noexcept
             requires (coverage_support)
         { coverage_ = enable_coverage; }
+
+        /**
+         * @brief 获取当前上下文的仿真错误数上限
+         *
+         * @return 仿真错误数上限
+         */
+        [[nodiscard]] unsigned error_limit() const noexcept { return scheduler_->error_limit(); }
+
+        /**
+         * @brief 设置当前上下文的仿真错误数上限
+         *
+         * @param error_limit 仿真错误数上限
+         */
+        void set_error_limit(unsigned error_limit) { scheduler_->set_error_limit(error_limit); }
 
         /**
          * @brief 判断当前上下文是否处于安静模式

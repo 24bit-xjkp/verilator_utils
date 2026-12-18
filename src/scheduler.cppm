@@ -1494,13 +1494,30 @@ namespace verilator_utils::detail
 
 namespace verilator_utils
 {
+    /**
+     * @brief verilator仿真错误处理方式枚举
+     *
+     */
+    export enum class error_handle_enum : ::std::uint8_t
+    {
+        /// 向测试框架报告错误并继续仿真
+        report,
+        /// 向测试框架报告错误并结束仿真
+        stop,
+        /// 由verilator直接结束仿真，不受测试框架控制
+        fatal
+    };
+
     export struct eval_scheduler
     {
         /// 评估阶段枚举
         using eval_stage_enum = ::verilator_utils::detail::eval_stage_enum;
-
         /// 不可等待阶段掩码
         constexpr static auto unwaitable_stage_mask{::verilator_utils::detail::unwaitable_stage_mask};
+        /// verilator仿真错误处理方式枚举
+        using error_handle_enum = ::verilator_utils::error_handle_enum;
+        /// 仿真错误数上限的最大值
+        constexpr static auto max_error_limit{static_cast<unsigned>(::std::numeric_limits<int>::max())};
 
     private:
         /// 指向VerilatedModel的指针，由dut类型擦除得到
@@ -1533,6 +1550,11 @@ namespace verilator_utils
 
         /// 评估阶段
         eval_stage_enum eval_stage_{eval_stage_enum::not_begin};
+
+        /// 错误处理方式
+        error_handle_enum error_handle_;
+        /// 错误数上限是否由错误处理方式推导
+        bool error_limit_derived{true};
 
         /**
          * @brief 评估等待队列，推进时间步，将就绪协程放入就绪队列
@@ -1693,19 +1715,40 @@ namespace verilator_utils
             throw ::std::runtime_error{message};
         }
 
+        /**
+         * @brief 设置仿真是否结束
+         *
+         * @param is_finish 仿真是否结束
+         */
+        void finish(bool is_finish) noexcept { dut_.contextp()->gotFinish(is_finish); }
+
+        /**
+         * @brief 设置仿真是否出错
+         *
+         * @param is_error 仿真是否出错
+         */
+        void error(bool is_error) noexcept { dut_.contextp()->gotError(is_error); }
+
     public:
         /**
          * @brief 构造调度器对象
          *
          * @param dut 待测模型对象引用
          * @param dut_eval 回调函数，实现dut状态计算
+         * @param error_handle verilator仿真错误处理方式，默认为报告并继续
+         * @param error_limit 仿真错误数上限，0表示根据error_handle推导
          * @note 调度器会缓存time precision和time unit，因此在构造时需要确保二者已经设置
          * @throws 时间单位或时间精度超出Verilator支持范围时抛出断言失败异常
          */
-        explicit eval_scheduler(::VerilatedModel& dut, dut_eval_t dut_eval) : dut_{dut}, dut_eval_{dut_eval}
+        explicit eval_scheduler(::VerilatedModel& dut,
+                                dut_eval_t dut_eval,
+                                error_handle_enum error_handle = error_handle_enum::report,
+                                unsigned error_limit = 0) : dut_{dut}, dut_eval_{dut_eval}, error_handle_{error_handle}
         {
             // NOLINTBEGIN(cppcoreguidelines-prefer-member-initializer)
-            const auto& context{*dut.contextp()};
+            auto& context{*dut.contextp()};
+            context.fatalOnError(error_handle == error_handle_enum::fatal);
+
             const auto time_precision{context.timeprecision()};
             const auto time_unit{context.timeunit()};
             // VerilatedContext不校验时间单位与时间精度，越界值会导致时间精度为0或下方单位表匹配失败，因此在此提前检查
@@ -1720,6 +1763,7 @@ namespace verilator_utils
                                        time_precision);
             time_precision_fs_ = static_cast<::std::uint64_t>(::std::pow(10, 15 + time_precision));
             time_precision_per_time_unit = ::std::pow(10, time_unit - time_precision);
+            set_error_limit(error_limit);
             for(const auto& [unit_exponent, unit_suffix]: ::verilator_utils::detail::time_unit_table)
             {
                 if(time_unit >= unit_exponent)
@@ -1739,11 +1783,16 @@ namespace verilator_utils
          *
          * @tparam dut_t 待测模型类型，必须派生自VerilatedModel
          * @param dut 指向待测模型对象的指针
+         * @param error_handle verilator仿真错误处理方式，默认为报告并继续
+         * @param error_limit 仿真错误数上限，0表示根据error_handle推导
          * @note 调度器会缓存time precision和time unit，因此在构造时需要确保二者已经设置
          * @throws 时间单位或时间精度超出Verilator支持范围时抛出断言失败异常
          */
         template <::std::derived_from<::VerilatedModel> dut_t>
-        explicit eval_scheduler(dut_t& dut) : eval_scheduler{dut, [](::VerilatedModel& dut) { static_cast<dut_t&>(dut).eval(); }}
+        explicit eval_scheduler(dut_t& dut,
+                                error_handle_enum error_handle = error_handle_enum::report,
+                                unsigned error_limit = 0) :
+            eval_scheduler{dut, [](::VerilatedModel& dut) { static_cast<dut_t&>(dut).eval(); }, error_handle, error_limit}
         {
         }
 
@@ -1789,13 +1838,13 @@ namespace verilator_utils
          * @brief 标记仿真结束
          *
          */
-        void finish() noexcept { dut_.contextp()->gotFinish(true); }
+        void finish() noexcept { finish(true); }
 
         /**
          * @brief 标记仿真中出现错误
          *
          */
-        void error() noexcept { dut_.contextp()->gotError(true); }
+        void error() noexcept { error(true); }
 
         /**
          * @brief 仿真结束时抛出eval_finish_exception异常
@@ -1907,6 +1956,55 @@ namespace verilator_utils
         [[nodiscard]] eval_stage_enum eval_stage() const noexcept { return eval_stage_; }
 
         /**
+         * @brief 获取verilator仿真错误处理方式
+         *
+         * @return 错误处理方式
+         */
+        [[nodiscard]] error_handle_enum error_handle() const noexcept { return error_handle_; }
+
+        /**
+         * @brief 设置verilator仿真错误处理方式
+         *
+         * @param error_handle 错误处理方式
+         */
+        void set_error_handle(error_handle_enum error_handle) noexcept
+        {
+            error_handle_ = error_handle;
+            auto& context{*dut_.contextp()};
+            context.fatalOnError(error_handle == error_handle_enum::fatal);
+            if(error_limit_derived)
+            {
+                context.errorLimit(error_handle == error_handle_enum::fatal ? 1 : static_cast<int>(max_error_limit));
+            }
+        }
+
+        /**
+         * @brief 获取当前上下文的仿真错误数上限
+         *
+         * @return 仿真错误数上限
+         */
+        [[nodiscard]] unsigned error_limit() const noexcept { return static_cast<unsigned>(dut_.contextp()->errorLimit()); }
+
+        /**
+         * @brief 设置当前上下文的仿真错误数上限
+         *
+         * @param error_limit 仿真错误数上限，0表示根据error_handle推导
+         * @note 传入的值超过max_error_limit时抛出断言失败异常
+         */
+        void set_error_limit(unsigned error_limit)
+        {
+            ::verilator_utils::check{}(error_limit <= max_error_limit, "非法的仿真错误数上限{}"sv, error_limit);
+            error_limit_derived = error_limit == 0;
+            unsigned resolved_limit{};
+            if(error_limit_derived) { resolved_limit = error_handle_ == error_handle_enum::fatal ? 1u : max_error_limit; }
+            else
+            {
+                resolved_limit = error_limit;
+            }
+            dut_.contextp()->errorLimit(static_cast<int>(resolved_limit));
+        }
+
+        /**
          * @brief 执行一轮评估
          *
          */
@@ -1927,7 +2025,38 @@ namespace verilator_utils
 
             // 评估电路，该步骤只评估verilator模型，不进行协程调度
             eval_stage_ = on_dut_eval;
+            const auto old_error_count{dut_.contextp()->errorCount()};
             dut_eval_(dut_);
+            if(const auto error_count{dut_.contextp()->errorCount()}; old_error_count < error_count) [[unlikely]]
+            {
+                switch(error_handle_)
+                {
+                    case error_handle_enum::report:
+                    {
+                        // 此处的栈回溯对调试无用，临时禁用栈回溯
+                        struct guard_t  // NOLINT(cppcoreguidelines-special-member-functions)
+                        {
+                            bool stacktrace{::std::exchange(::verilator_utils::detail::assertion_config_t::stacktrace, false)};
+
+                            ~guard_t() { ::verilator_utils::detail::assertion_config_t::stacktrace = stacktrace; }
+                        } const guard;
+
+                        ::verilator_utils::no_fatal_check{}(false,
+                                                            "{}时仿真模型内出现{}条错误"sv,
+                                                            time_in_string(),
+                                                            error_count - old_error_count);
+                        break;
+                    }
+                    case error_handle_enum::stop:
+                        error();
+                        finish();
+                        break;
+                    // fatal模式由verilator模型处理错误
+                    case error_handle_enum::fatal: break;
+                    default: ::std::unreachable();
+                }
+            }
+            if(is_error()) [[unlikely]] { ::verilator_utils::check{}(false, "{}时因仿真模型内错误停止仿真"sv, time_in_string()); }
 
             // 循环评估事件队列和就绪队列，直到收敛
             eval_stage_ = after_dut_eval;
