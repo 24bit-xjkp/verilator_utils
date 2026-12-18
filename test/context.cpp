@@ -87,6 +87,26 @@ namespace
     using assert_probe_context = ::verilator_utils::dut_context<assert_probe_dut, void>;
 
     /**
+     * @brief 记录构造时上下文随机种子的桩DUT
+     *
+     * Verilator生成的模型会在构造时读取上下文的随机种子，
+     * 因此这里记录模型构造时观察到的取值，以校验dut_context设置随机种子的时机
+     */
+    struct rand_seed_probe_dut : ::fake_dut
+    {
+        int observed_rand_seed{};
+
+        explicit rand_seed_probe_dut(::VerilatedContext* context, const char* /* unused */) :
+            ::fake_dut{*context}, observed_rand_seed{context->randSeed()}
+        { context->addModel(this); }
+
+        void final() {}
+    };
+
+    /// 记录构造时上下文随机种子的DUT上下文类型
+    using rand_seed_probe_context = ::verilator_utils::dut_context<rand_seed_probe_dut, void>;
+
+    /**
      * @brief 记录构造时上下文线程数的桩DUT
      *
      * Verilator生成的模型会在构造时调用addModel，并在其内校验模型线程数不超过上下文线程数，
@@ -544,6 +564,115 @@ TEST_SUITE("verilator_utils/context")
         REQUIRE_NE(contexts, nullptr);
         const ::std::span<const ::doctest::String> logged{contexts, static_cast<::std::size_t>(stringified_after)};
         CHECK_EQ(::std::string_view{logged.back().c_str()}, ::std::format("verilator_random_seed := {}"sv, expected_seed));
+    }
+
+    // --- 随机种子 (rand_seed) ---
+
+    TEST_CASE("random seed defaults to the Verilator default")
+    {
+        CHECK_EQ(::verilator_utils::dut_context_option{}.rand_seed, 1);
+        stats_context ctx{
+            {.argc = 0, .argv = nullptr}
+        };
+
+        CHECK_EQ(ctx.seed(), 1zu);
+        CHECK_EQ(ctx.context().randSeed(), 1);
+    }
+
+    TEST_CASE("random seed option is applied to the context before the DUT is constructed")
+    {
+        constexpr static ::std::array cases{1, 42, 2147483647, 0};
+
+        for(const auto seed: cases)
+        {
+            CAPTURE(seed);
+            rand_seed_probe_context ctx{
+                {.rand_seed = seed, .argc = 0, .argv = nullptr}
+            };
+            const auto actual{ctx.seed()};
+
+            CHECK_EQ(actual, static_cast<::std::size_t>(ctx.context().randSeed()));
+            CHECK_EQ(static_cast<::std::size_t>(ctx.dut().observed_rand_seed), actual);
+            if(seed == 0)
+            {
+                CHECK_NE(actual, 0zu);
+                CHECK_LE(actual, static_cast<::std::size_t>(::std::numeric_limits<int>::max()));
+            }
+            else
+            {
+                CHECK_EQ(actual, static_cast<::std::size_t>(seed));
+            }
+        }
+    }
+
+    TEST_CASE("command line seed option overrides the context option")
+    {
+        ::std::array argv{"unit_test_context", "+verilator+seed+2026"};
+        rand_seed_probe_context ctx{
+            {.rand_seed = 7, .argc = 2, .argv = argv.data()}
+        };
+
+        CHECK_EQ(ctx.seed(), 2026zu);
+        CHECK_EQ(ctx.context().randSeed(), 2026);
+        CHECK_EQ(static_cast<::std::size_t>(ctx.dut().observed_rand_seed), 2026zu);
+    }
+
+    TEST_CASE("command line zero seed resolves to a non-zero seed")
+    {
+        ::std::array argv{"unit_test_context", "+verilator+seed+0"};
+        rand_seed_probe_context ctx{
+            {.rand_seed = 7, .argc = 2, .argv = argv.data()}
+        };
+        const auto actual{ctx.seed()};
+
+        CHECK_NE(actual, 0zu);
+        CHECK_LE(actual, static_cast<::std::size_t>(::std::numeric_limits<int>::max()));
+        CHECK_EQ(actual, static_cast<::std::size_t>(ctx.context().randSeed()));
+        CHECK_EQ(static_cast<::std::size_t>(ctx.dut().observed_rand_seed), actual);
+    }
+
+    TEST_CASE("random seed can be changed after construction")
+    {
+        stats_context ctx{
+            {.argc = 0, .argv = nullptr}
+        };
+
+        ctx.set_seed(42);
+        CHECK_EQ(ctx.seed(), 42zu);
+        CHECK_EQ(ctx.context().randSeed(), 42);
+
+        ctx.set_seed(0);
+        const auto random_seed{ctx.seed()};
+        CHECK_NE(random_seed, 0zu);
+        CHECK_LE(random_seed, static_cast<::std::size_t>(::std::numeric_limits<int>::max()));
+        CHECK_EQ(random_seed, static_cast<::std::size_t>(ctx.context().randSeed()));
+    }
+
+    TEST_CASE("random seed logger reports a seed changed after construction")
+    {
+        const auto stringified_before{::doctest::IReporter::get_num_stringified_contexts()};
+        bool exception_propagated{};
+
+        try
+        {
+            stats_context ctx{
+                {.argc = 0, .argv = nullptr}
+            };
+            ctx.set_seed(314159);
+            throw ::std::runtime_error{::std::string{"模拟修改种子后断言失败时的栈展开"sv}};
+        }
+        catch(const ::std::runtime_error&)
+        {
+            exception_propagated = true;
+        }
+
+        CHECK(exception_propagated);
+        const auto stringified_after{::doctest::IReporter::get_num_stringified_contexts()};
+        REQUIRE_EQ(stringified_after, stringified_before + 1);
+        const auto* contexts{::doctest::IReporter::get_stringified_contexts()};
+        REQUIRE_NE(contexts, nullptr);
+        const ::std::span<const ::doctest::String> logged{contexts, static_cast<::std::size_t>(stringified_after)};
+        CHECK_EQ(::std::string_view{logged.back().c_str()}, "verilator_random_seed := 314159"sv);
     }
 
     // --- 随机复位模式 (rand_reset) ---
