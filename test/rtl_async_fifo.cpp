@@ -194,7 +194,7 @@ namespace
 
     using dist_t = std::uniform_int_distribution<std::size_t>;
 
-    task<void> do_verify_random(dut_context_t& ctx, port_t& port, dist_t i_dist, dist_t o_dist)
+    task<void> do_verify_random(const dut_context_t& ctx, port_t& port, dist_t i_dist, dist_t o_dist)
     {
         const auto seed{ctx.seed()};
         std::mt19937_64 engin{seed};

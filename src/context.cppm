@@ -1,6 +1,8 @@
 module;
 #include <verilated_config.h>
 #include <doctest_macros.hpp>
+#include <limits>
+#include <random>
 export module verilator_utils:context;
 import :task;
 
@@ -106,6 +108,8 @@ export namespace verilator_utils
         unsigned error_limit{};
         /// 仿真错误数上限的最大值
         constexpr static auto max_error_limit{::verilator_utils::eval_scheduler::max_error_limit};
+        /// verilator随机数种子，0表示从系统默认熵池选取随机种子，默认为1，可通过命令行选项+verilator+seed+<value>覆盖
+        int rand_seed{1};
         /// 线程数，0表示不设置，由Verilator按模型自适应；非0值表示显式设置的线程数
         unsigned threads{};
         /// 命令行参数数量，默认为传递给程序的命令行参数数量，不进行过滤
@@ -209,6 +213,7 @@ export namespace verilator_utils
             context_->randReset(::std::to_underlying(option.rand_reset));
             context_->quiet(option.quiet);
             context_->assertOn(option.assert_on);
+            set_seed(option.rand_seed);
             if(option.threads != 0) { context_->threads(option.threads); }
             context_->commandArgs(option.argc.value_or(::verilator_utils::detail::dut_context_default_args::args.size()),
                                   option.argv.value_or(::verilator_utils::detail::dut_context_default_args::args.data()));
@@ -332,11 +337,28 @@ export namespace verilator_utils
         { return *self.tracer_.get(); }
 
         /**
-         * @brief 获取VerilatorContext的随机种子
+         * @brief 获取当前上下文的随机种子
          *
          * @return 随机种子
          */
-        ::std::size_t seed() noexcept { return static_cast<::std::size_t>(context_->randSeed()); }
+        [[nodiscard]] ::std::size_t seed() const noexcept { return static_cast<::std::size_t>(context_->randSeed()); }
+
+        /**
+         * @brief 设置当前上下文的随机种子
+         *
+         * @param seed 随机种子，0表示从系统默认熵池选取随机种子
+         */
+        void set_seed(int seed)
+        {
+            if(seed == 0)
+            {
+                auto value{::std::random_device{}()};
+                value &= static_cast<unsigned>(::std::numeric_limits<int>::max());
+                if(value == 0) { value = 1; }
+                seed = static_cast<int>(value);
+            }
+            context_->randSeed(seed);
+        }
 
         /**
          * @brief 获取当前可执行文件所在路径
