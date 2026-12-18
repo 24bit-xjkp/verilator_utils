@@ -66,6 +66,35 @@ namespace
     /// 记录构造时上下文安静模式的DUT上下文类型
     using quiet_probe_context = ::verilator_utils::dut_context<quiet_probe_dut, void>;
 
+    /**
+     * @brief 记录构造时上下文线程数的桩DUT
+     *
+     * Verilator生成的模型会在构造时调用addModel，并在其内校验模型线程数不超过上下文线程数，
+     * 因此这里记录模型构造时观察到的上下文线程数，以校验dut_context设置threads的时机
+     * @tparam model_threads 模型声明的线程数
+     */
+    template <unsigned model_threads>
+    struct threads_probe_dut : ::fake_dut
+    {
+        unsigned observed_threads{};
+
+        explicit threads_probe_dut(::VerilatedContext* context, const char* /* unused */) :
+            ::fake_dut{*context}, observed_threads{context->threads()}
+        {
+            // 模拟Verilator生成的多线程模型：构造时先按模型线程数申请线程池，再注册模型
+            if constexpr(model_threads > 1) { static_cast<void>(context->threadPoolp(model_threads)); }
+            context->addModel(this);
+        }
+
+        [[nodiscard]] unsigned threads() const override { return model_threads; }
+
+        void final() {}
+    };
+
+    /// 记录构造时上下文线程数的DUT上下文类型
+    template <unsigned model_threads>
+    using threads_probe_context = ::verilator_utils::dut_context<threads_probe_dut<model_threads>, void>;
+
     /// 速度字符串中单位后缀相对秒的十进制指数
     constexpr ::std::array speed_unit_table{
         ::std::tuple{"s"sv,  0  },
@@ -645,6 +674,65 @@ TEST_SUITE("verilator_utils/context")
         CHECK_FALSE(::std::isnan(after.walltime));
         CHECK_FALSE(::std::isnan(after.cputime));
         CHECK_FALSE(::std::isnan(after.speed));
+    }
+
+    // --- 线程数 (threads) ---
+
+    TEST_CASE("thread count defaults to the Verilator adaptive value")
+    {
+        const ::VerilatedContext reference{};
+        threads_probe_context<1> ctx{
+            {.argc = 0, .argv = nullptr}
+        };
+
+        CHECK_EQ(::verilator_utils::dut_context_option{}.threads, 0u);
+        CHECK_EQ(ctx.threads(), reference.threads());
+        CHECK_EQ(ctx.context().threads(), reference.threads());
+        CHECK_EQ(ctx.dut().observed_threads, reference.threads());
+    }
+
+    TEST_CASE("threads option is applied to the context before the DUT is constructed")
+    {
+        constexpr static ::std::array cases{1u, 2u};
+
+        for(const auto threads: cases)
+        {
+            CAPTURE(threads);
+            threads_probe_context<1> ctx{
+                {.threads = threads, .argc = 0, .argv = nullptr}
+            };
+
+            CHECK_EQ(ctx.threads(), threads);
+            CHECK_EQ(ctx.context().threads(), threads);
+            CHECK_EQ(ctx.dut().observed_threads, threads);
+        }
+    }
+
+    TEST_CASE("zero thread count leaves the thread count to the Verilator adaptive behavior")
+    {
+        const ::VerilatedContext reference{};
+        threads_probe_context<2> ctx{
+            {.threads = 0, .argc = 0, .argv = nullptr}
+        };
+
+        // 未显式设置时，Verilator在模型线程数大于进程默认并行度时自动扩容
+        const auto expected{::std::max(reference.threads(), 2u)};
+        CHECK_EQ(ctx.threads(), expected);
+        CHECK_EQ(ctx.context().threads(), expected);
+        CHECK_EQ(ctx.dut().observed_threads, reference.threads());
+        CHECK_EQ(ctx.context().threadsInModels(), 2u);
+    }
+
+    TEST_CASE("threads option can satisfy a multithreaded model")
+    {
+        threads_probe_context<2> ctx{
+            {.threads = 2, .argc = 0, .argv = nullptr}
+        };
+
+        CHECK_EQ(ctx.threads(), 2u);
+        CHECK_EQ(ctx.context().threads(), 2u);
+        CHECK_EQ(ctx.context().threadsInModels(), 2u);
+        CHECK_EQ(ctx.dut().observed_threads, 2u);
     }
 
     TEST_CASE("coverage data file is written when the simulation has started")
