@@ -6,22 +6,22 @@ import verilator_utils.full;
 
 namespace
 {
-    using namespace ::verilator_utils;
-    namespace views = ::std::views;
-    namespace ranges = ::std::ranges;
-    using dut_t = ::unit_test_rtl_async_dual_ram_verilator;
+    using namespace verilator_utils;
+    namespace views = std::views;
+    namespace ranges = std::ranges;
+    using dut_t = unit_test_rtl_async_dual_ram_verilator;
     using dut_context_t = dut_context<dut_t, VERILATOR_TRACER>;
 
     struct port_t
     {
-        bit_slice<::CData> read_clk;
-        bit_slice<::CData> read_enable;
-        vector_slice<::CData> read_addr;
-        vector_slice<::CData> read_data;
-        bit_slice<::CData> write_clk;
-        bit_slice<::CData> write_enable;
-        vector_slice<::CData> write_addr;
-        vector_slice<::CData> write_data;
+        bit_slice<CData> read_clk;
+        bit_slice<CData> read_enable;
+        vector_slice<CData> read_addr;
+        vector_slice<CData> read_data;
+        bit_slice<CData> write_clk;
+        bit_slice<CData> write_enable;
+        vector_slice<CData> write_addr;
+        vector_slice<CData> write_data;
 
         constexpr static auto data_width{8zu};
         constexpr static auto addr_width{3zu};
@@ -43,14 +43,14 @@ TEST_SUITE("dual_ram")
             {.coverage = true, .time_precision = verilator_time_unit::ns, .threads = VM_THREADS}
         };
         port_t port{ctx.dut()};
-        using pair_t = ::std::pair<::std::uint8_t, ::std::uint8_t>;
-        mailbox<::std::uint8_t> queue{};
+        using pair_t = std::pair<std::uint8_t, std::uint8_t>;
+        mailbox<std::uint8_t> queue{};
         constexpr static auto ram_depth{1zu << port.addr_width};
-        auto ram{views::repeat(format_wrapper<::std::uint64_t>{0, port.data_width}, ram_depth) | ranges::to<::std::vector>()};
+        auto ram{views::repeat(format_wrapper<std::uint64_t>{0, port.data_width}, ram_depth) | ranges::to<std::vector>()};
         constexpr static auto epochs{8zu};
-        ::std::array<pair_t, ram_depth * epochs> operation_list{};
+        std::array<pair_t, ram_depth * epochs> operation_list{};
 
-        ::std::mt19937 engine{ctx.seed()};
+        std::mt19937 engine{ctx.seed()};
         for(auto&& [i, pair]: views::enumerate(operation_list))
         {
             auto&& [addr, data]{pair};

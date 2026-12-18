@@ -6,11 +6,11 @@ import verilator_utils.full;
 
 namespace
 {
-    using namespace ::verilator_utils;
-    using dut_t = ::unit_test_rtl_sync_dual_ram_verilator;
+    using namespace verilator_utils;
+    using dut_t = unit_test_rtl_sync_dual_ram_verilator;
     using dut_context_t = dut_context<dut_t, VERILATOR_TRACER>;
-    namespace views = ::std::views;
-    namespace ranges = ::std::ranges;
+    namespace views = std::views;
+    namespace ranges = std::ranges;
 
     struct port_t
     {
@@ -19,15 +19,15 @@ namespace
         constexpr static auto width{data_width};
         constexpr static auto depth{1zu << addr_width};
 
-        bit_slice<::CData> clk;
-        bit_slice<::CData> read_enable;
-        vector_slice<::CData> read_addr;
-        vector_slice<::CData> read_data_read_first;
-        vector_slice<::CData> read_data_write_first;
-        vector_slice<::CData> read_data_no_change;
-        bit_slice<::CData> write_enable;
-        vector_slice<::CData> write_addr;
-        vector_slice<::CData> write_data;
+        bit_slice<CData> clk;
+        bit_slice<CData> read_enable;
+        vector_slice<CData> read_addr;
+        vector_slice<CData> read_data_read_first;
+        vector_slice<CData> read_data_write_first;
+        vector_slice<CData> read_data_no_change;
+        bit_slice<CData> write_enable;
+        vector_slice<CData> write_addr;
+        vector_slice<CData> write_data;
 
         explicit port_t(dut_t& dut) :
             clk{dut.clk}, read_enable{dut.read_enable, boolean}, read_addr{dut.read_addr, addr_width},
@@ -41,8 +41,8 @@ namespace
     struct reference_module
     {
         port_t& port;
-        using format_t = format_wrapper<::std::uint64_t>;
-        ::std::array<::CData, port_t::depth> ram{};
+        using format_t = format_wrapper<std::uint64_t>;
+        std::array<CData, port_t::depth> ram{};
         format_t read_data_read_first{0, port_t::width};
         format_t read_data_write_first{0, port_t::width};
         format_t read_data_no_change{0, port_t::width};
@@ -77,7 +77,7 @@ TEST_SUITE("sync_dual_ram")
 
         constexpr static auto epochs{8zu};
         constexpr static auto iters{port_t::depth * epochs};
-        ::std::mt19937_64 rng{ctx.seed()};
+        std::mt19937_64 rng{ctx.seed()};
 
         ctx.add_task(generate_clock(port.clk, 2_ns));
         ctx.add_task(ref.eval());
@@ -122,11 +122,11 @@ TEST_SUITE("sync_dual_ram")
         };
 
         constexpr static auto gen{views::iota(0zu, iters) |
-                                  views::transform([](::std::size_t i) { return ::std::pair{i % (port_t::depth - 1zu), i}; })};
+                                  views::transform([](std::size_t i) { return std::pair{i % (port_t::depth - 1zu), i}; })};
         constexpr static auto suffered_epochs{epochs - 2};
         const auto do_random_write{
             [&] -> task<void> {
-                auto operation_list{gen | ranges::to<::std::vector>()};
+                auto operation_list{gen | ranges::to<std::vector>()};
                 ranges::shuffle(operation_list | views::take(port_t::depth * suffered_epochs), rng);
                 for(auto [addr, data]: operation_list)
                 {
@@ -141,7 +141,7 @@ TEST_SUITE("sync_dual_ram")
         };
         const auto do_random_read{
             [&] -> task<void> {
-                auto addr_list{gen | views::keys | ranges::to<::std::vector>()};
+                auto addr_list{gen | views::keys | ranges::to<std::vector>()};
                 ranges::shuffle(addr_list | views::take(port_t::depth * suffered_epochs), rng);
                 for(const auto addr: addr_list)
                 {

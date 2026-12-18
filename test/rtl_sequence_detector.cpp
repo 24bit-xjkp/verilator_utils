@@ -6,17 +6,17 @@ import verilator_utils.full;
 
 namespace
 {
-    using namespace ::verilator_utils;
-    namespace views = ::std::views;
-    using dut_t = ::unit_test_rtl_sequence_detector_verilator;
+    using namespace verilator_utils;
+    namespace views = std::views;
+    using dut_t = unit_test_rtl_sequence_detector_verilator;
     using dut_context_t = dut_context<dut_t, VERILATOR_TRACER>;
 
     struct port_t
     {
-        bit_slice<::CData> clk;
-        bit_slice<::CData> enable;
-        bit_slice<::CData> bit_stream;
-        bit_slice<::CData> result;
+        bit_slice<CData> clk;
+        bit_slice<CData> enable;
+        bit_slice<CData> bit_stream;
+        bit_slice<CData> result;
 
         explicit port_t(dut_t& dut) : clk{dut.clk}, enable{dut.enable}, bit_stream{dut.bit_stream}, result{dut.result, boolean} {}
     };
@@ -24,11 +24,11 @@ namespace
     struct reference_module
     {
         constexpr static auto sequence_to_detect{0b11001010zu};
-        ::std::uint8_t status{};
+        std::uint8_t status{};
 
         bool operator() (bool input)
         {
-            status = static_cast<::std::size_t>(status) << 1zu | static_cast<::std::size_t>(input);
+            status = static_cast<std::size_t>(status) << 1zu | static_cast<std::size_t>(input);
             return status == sequence_to_detect;
         }
     };

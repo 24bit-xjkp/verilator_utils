@@ -6,20 +6,20 @@ import verilator_utils.full;
 
 namespace
 {
-    using namespace ::verilator_utils;
-    using dut_t = ::unit_test_rtl_sync_fifo_verilator;
+    using namespace verilator_utils;
+    using dut_t = unit_test_rtl_sync_fifo_verilator;
     using dut_context_t = dut_context<dut_t, VERILATOR_TRACER>;
 
     struct port_t
     {
-        bit_slice<::CData> clk;
-        bit_slice<::CData> rst;
-        bit_slice<::CData> i_valid;
-        bit_slice<::CData> i_ready;
-        vector_slice<::CData> i_data;
-        bit_slice<::CData> o_valid;
-        bit_slice<::CData> o_ready;
-        vector_slice<::CData> o_data;
+        bit_slice<CData> clk;
+        bit_slice<CData> rst;
+        bit_slice<CData> i_valid;
+        bit_slice<CData> i_ready;
+        vector_slice<CData> i_data;
+        bit_slice<CData> o_valid;
+        bit_slice<CData> o_ready;
+        vector_slice<CData> o_data;
 
         constexpr static auto data_width{8zu};
         constexpr static auto addr_width{3zu};
@@ -66,8 +66,8 @@ namespace
 
     private:
         port_t& port;
-        ::std::uint64_t o_data_r{};
-        mailbox<::CData> fifo{port_t::depth};
+        std::uint64_t o_data_r{};
+        mailbox<CData> fifo{port_t::depth};
         bool o_valid_r{};
 
         [[nodiscard]] bool full() const noexcept { return fifo.num() == port_t::depth; }
@@ -86,8 +86,8 @@ TEST_SUITE("sync_fifo")
         port_t port{ctx.dut()};
         reference_module ref{port};
         const auto seed{ctx.seed()};
-        ::std::mt19937_64 engin{seed};
-        ::std::uniform_int_distribution dist{0zu, 1zu};
+        std::mt19937_64 engin{seed};
+        std::uniform_int_distribution dist{0zu, 1zu};
 
         ctx.add_task(generate_clock(port.clk, 2_ns));
         ctx.add_task(generate_reset(port.rst, port.clk));
@@ -95,8 +95,8 @@ TEST_SUITE("sync_fifo")
 
         const auto do_verify{[&] -> task<void> {
             co_await wait_reset_finish(port.rst);
-            ::CData cnt{};
-            for(const auto _: ::std::views::iota(0zu, port_t::depth * 500zu))
+            CData cnt{};
+            for(const auto _: std::views::iota(0zu, port_t::depth * 500zu))
             {
                 co_await wait_stimulate(port.clk);
                 const auto i_valid{dist(engin)};

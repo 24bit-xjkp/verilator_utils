@@ -6,18 +6,18 @@ import verilator_utils.full;
 
 namespace
 {
-    using namespace ::verilator_utils;
-    using dut_t = ::unit_test_rtl_counter_verilator;
+    using namespace verilator_utils;
+    using dut_t = unit_test_rtl_counter_verilator;
     using dut_context_t = dut_context<dut_t, VERILATOR_TRACER>;
-    namespace views = ::std::views;
+    namespace views = std::views;
 
     struct port_t
     {
-        bit_slice<::CData> clk;
-        bit_slice<::CData> rst;
-        bit_slice<::CData> enable;
-        vector_slice<::CData> count;
-        bit_slice<::CData> overflow;
+        bit_slice<CData> clk;
+        bit_slice<CData> rst;
+        bit_slice<CData> enable;
+        vector_slice<CData> count;
+        bit_slice<CData> overflow;
 
         explicit port_t(dut_t& dut) :
             clk{dut.clk}, rst{dut.rst}, enable{dut.enable, boolean}, count{dut.count, 4, dec_unsigned},
@@ -43,11 +43,11 @@ TEST_SUITE("counter")
                 port.enable = false;
                 co_await generate_reset(port.rst, port.clk);
                 port.enable = true;
-                const auto expected{views::iota(1zu) | views::transform([&](::std::uint64_t value) {
+                const auto expected{views::iota(1zu) | views::transform([&](std::uint64_t value) {
                                         constexpr static auto mask{(1zu << 4zu) - 1zu};
                                         const auto count{value & mask};
                                         const auto overflow{value >> 4zu != 0 && count == 0};
-                                        return ::std::pair{
+                                        return std::pair{
                                             format_wrapper{count,    port.count.dump_format()   },
                                             format_wrapper{overflow, port.overflow.dump_format()},
                                         };
