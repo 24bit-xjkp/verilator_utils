@@ -40,7 +40,7 @@ TEST_SUITE("cic_filter")
     TEST_CASE("cic_filter")
     {
         dut_context_t ctx{
-            {.coverage = true, .time_precision = verilator_time_unit::ns}
+            {.coverage = true, .time_precision = verilator_time_unit::ns, .threads = VM_THREADS}
         };
         port_t port{ctx.dut()};
         ::npy::npzfilereader reader{ctx.binary_path().parent_path() / "cic_filter.npz"sv};

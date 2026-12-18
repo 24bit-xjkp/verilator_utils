@@ -33,7 +33,7 @@ namespace
         }
     };
 
-    constexpr dut_context_option option{.coverage = true, .time_precision = verilator_time_unit::ns};
+    constexpr dut_context_option option{.coverage = true, .time_precision = verilator_time_unit::ns, .threads = VM_THREADS};
 }  // namespace
 
 TEST_SUITE("sequence_detector")

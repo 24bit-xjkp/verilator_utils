@@ -26,6 +26,7 @@ namespace
             {.coverage = true,
              .time_precision = verilator_time_unit::ns,
              .rand_reset = rand_reset,
+             .threads = VM_THREADS,
              // 排除命令行选项的影响
              .argc = 0,
              .argv = nullptr}

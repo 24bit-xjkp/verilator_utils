@@ -190,7 +190,7 @@ namespace
     constexpr auto slow_period{26_ns};
     constexpr auto fast_period{14_ns};
     constexpr auto rst_period{2_ns * 7zu * 13zu};
-    constexpr dut_context_option option{.coverage = true, .time_precision = verilator_time_unit::ns};
+    constexpr dut_context_option option{.coverage = true, .time_precision = verilator_time_unit::ns, .threads = VM_THREADS};
 
     using dist_t = ::std::uniform_int_distribution<::std::size_t>;
 
