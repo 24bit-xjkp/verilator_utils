@@ -735,6 +735,74 @@ TEST_SUITE("verilator_utils/context")
         CHECK_EQ(ctx.dut().observed_threads, 2u);
     }
 
+    // --- Verilator模型内部错误处理 ---
+
+    TEST_CASE("error handling defaults to report and derives the maximum error limit")
+    {
+        stats_context ctx{
+            {.argc = 0, .argv = nullptr}
+        };
+
+        CHECK_EQ(ctx.scheduler().error_handle(), ::verilator_utils::error_handle_enum::report);
+        CHECK_FALSE(ctx.context().fatalOnError());
+        CHECK_EQ(ctx.error_limit(), ::verilator_utils::dut_context_option::max_error_limit);
+        CHECK_EQ(ctx.scheduler().error_limit(), ::verilator_utils::dut_context_option::max_error_limit);
+    }
+
+    TEST_CASE("error handling option configures the Verilator context")
+    {
+        using enum ::verilator_utils::error_handle_enum;
+        constexpr auto max_error_limit{::verilator_utils::dut_context_option::max_error_limit};
+
+        struct case_t
+        {
+            error_handle_enum error_handle;
+            unsigned error_limit;
+            bool fatal_on_error;
+            unsigned expected_error_limit;
+        };
+
+        constexpr static ::std::array cases{
+            case_t{report, 0, false, max_error_limit},
+            case_t{stop,   0, false, max_error_limit},
+            case_t{fatal,  0, true,  1u             },
+            case_t{report, 7, false, 7u             },
+            case_t{stop,   7, false, 7u             },
+            case_t{fatal,  7, true,  7u             },
+        };
+
+        for(const auto& [error_handle, error_limit, fatal_on_error, expected_error_limit]: cases)
+        {
+            CAPTURE(error_handle);
+            CAPTURE(error_limit);
+            stats_context ctx{
+                {.error_handle = error_handle, .error_limit = error_limit, .argc = 0, .argv = nullptr}
+            };
+            CHECK_EQ(ctx.scheduler().error_handle(), error_handle);
+            CHECK_EQ(ctx.context().fatalOnError(), fatal_on_error);
+            CHECK_EQ(ctx.error_limit(), expected_error_limit);
+            CHECK_EQ(ctx.context().errorLimit(), static_cast<int>(expected_error_limit));
+        }
+    }
+
+    TEST_CASE("set_error_limit validates and updates the Verilator context")
+    {
+        stats_context ctx{
+            {.argc = 0, .argv = nullptr}
+        };
+        constexpr auto max_error_limit{::verilator_utils::dut_context_option::max_error_limit};
+
+        CHECK_THROWS_AS(ctx.set_error_limit(max_error_limit + 1u), ::verilator_utils::assertion_error);
+        CHECK_EQ(ctx.error_limit(), max_error_limit);
+
+        ctx.set_error_limit(5);
+        CHECK_EQ(ctx.error_limit(), 5u);
+        CHECK_EQ(ctx.context().errorLimit(), 5);
+
+        ctx.set_error_limit(0);
+        CHECK_EQ(ctx.error_limit(), max_error_limit);
+    }
+
     TEST_CASE("coverage data file is written when the simulation has started")
     {
         const auto coverage_file{::std::filesystem::temp_directory_path() / "verilator_utils_context_coverage.dat"sv};

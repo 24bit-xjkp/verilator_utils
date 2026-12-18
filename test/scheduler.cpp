@@ -109,6 +109,60 @@ namespace
         co_await rethrowing_middle(middle_handle, child_handle, child_exception_handled);
     }
 
+    /// 可在eval中模拟Verilator模型内部错误的桩DUT
+    struct error_dut : ::fake_dut
+    {
+        /// 待注入的错误数量
+        unsigned pending_errors{};
+        /// 每次eval注入的错误数量上限
+        unsigned errors_per_eval{1};
+
+        explicit error_dut(::VerilatedContext& context) : ::fake_dut{context} {}
+
+        /// 按单次eval的错误数上限注入模型内部错误
+        void inject_error()
+        {
+            auto* const context{contextp()};
+            for(unsigned injected{}; injected != errors_per_eval && pending_errors != 0; ++injected)
+            {
+                --pending_errors;
+                context->errorCountInc();
+                // 模拟Verilator在错误数到达上限时结束仿真
+                if(context->errorCount() >= context->errorLimit())
+                {
+                    context->gotError(true);
+                    context->gotFinish(true);
+                    break;
+                }
+            }
+        }
+    };
+
+    /// 模型错误处理测试夹具
+    struct model_error_fixture
+    {
+        ::VerilatedContext context{};
+        ::error_dut dut{context};
+
+        model_error_fixture()
+        {
+            context.timeunit(-9);
+            context.timeprecision(-12);
+        }
+
+        /// 构造使用函数指针评估回调的调度器，以便注入模型内部错误
+        [[nodiscard]] ::verilator_utils::eval_scheduler
+            make_scheduler(::verilator_utils::error_handle_enum error_handle = ::verilator_utils::error_handle_enum::report,
+                           unsigned error_limit = 0)
+        {
+            return ::verilator_utils::eval_scheduler{
+                dut,
+                [](::VerilatedModel& model) { dynamic_cast<::error_dut&>(model).inject_error(); },
+                error_handle,
+                error_limit};
+        }
+    };
+
 }  // namespace
 
 TEST_SUITE("verilator_utils/scheduler")
@@ -2393,5 +2447,159 @@ TEST_SUITE("verilator_utils/scheduler")
 
         CHECK(caught);
         ::verilator_utils::set_assertion_config(color_backup);
+    }
+
+    // --- Verilator模型内部错误处理 ---
+
+    TEST_CASE("report error handling reports model errors through doctest and continues simulation" *
+              doctest::expected_failures{2})
+    {
+        ::model_error_fixture fixture{};
+        auto scheduler{fixture.make_scheduler(::verilator_utils::error_handle_enum::report)};
+
+        CHECK_FALSE(fixture.context.fatalOnError());
+        // 未显式设置错误数上限时，report模式推导出的上限应允许模型继续运行
+        CHECK_EQ(scheduler.error_limit(), ::verilator_utils::eval_scheduler::max_error_limit);
+        CHECK_EQ(fixture.context.errorLimit(), static_cast<int>(::verilator_utils::eval_scheduler::max_error_limit));
+
+        ::clear_captured_doctest_messages();
+        fixture.dut.pending_errors = 2;
+
+        CHECK_NOTHROW(scheduler.loop_once());
+        CHECK_FALSE(scheduler.is_error());
+        CHECK_FALSE(scheduler.is_finish());
+        CHECK_EQ(fixture.context.errorCount(), 1);
+
+        CHECK_NOTHROW(scheduler.loop_once());
+        CHECK_FALSE(scheduler.is_error());
+        CHECK_EQ(fixture.context.errorCount(), 2);
+
+        // 没有新增错误的评估不再重复报告
+        CHECK_NOTHROW(scheduler.loop_once());
+        CHECK_FALSE(scheduler.is_error());
+        CHECK_EQ(fixture.context.errorCount(), 2);
+
+        // 每次评估新增的模型错误都向doctest报告一次失败，且不附加无用的函数栈回溯
+        const auto reported_count{
+            ::std::ranges::count_if(::captured_doctest_messages(), [](const ::captured_doctest_message_t& message) {
+                return message.severity == ::doctest::assertType::is_check &&
+                       ::std::string_view{message.text}.contains("0ns时仿真模型内出现1条错误"sv);
+            })};
+        CHECK_EQ(reported_count, 2);
+        const auto* const message{::find_captured_doctest_message("0ns时仿真模型内出现1条错误"sv)};
+        REQUIRE_NE(message, nullptr);
+        CHECK_FALSE(message->text.contains("Stack trace"sv));
+    }
+
+    TEST_CASE("report error handling reports the number of new errors in one evaluation" * doctest::expected_failures{1})
+    {
+        ::model_error_fixture fixture{};
+        auto scheduler{fixture.make_scheduler(::verilator_utils::error_handle_enum::report)};
+        fixture.dut.pending_errors = 3;
+        fixture.dut.errors_per_eval = 3;
+        ::clear_captured_doctest_messages();
+
+        CHECK_NOTHROW(scheduler.loop_once());
+        CHECK_FALSE(scheduler.is_error());
+        CHECK_EQ(fixture.context.errorCount(), 3);
+
+        const auto* const message{::find_captured_doctest_message("0ns时仿真模型内出现3条错误"sv)};
+        REQUIRE_NE(message, nullptr);
+        CHECK_EQ(message->severity, ::doctest::assertType::is_check);
+        // 同一次评估中的多条错误合并为一条报告
+        const auto reported_count{
+            ::std::ranges::count_if(::captured_doctest_messages(), [](const ::captured_doctest_message_t& message) {
+                return message.severity == ::doctest::assertType::is_check &&
+                       ::std::string_view{message.text}.contains("时仿真模型内出现"sv);
+            })};
+        CHECK_EQ(reported_count, 1);
+    }
+
+    TEST_CASE("stop error handling throws assertion_error on model errors")
+    {
+        ::model_error_fixture fixture{};
+        auto scheduler{fixture.make_scheduler(::verilator_utils::error_handle_enum::stop)};
+
+        CHECK_FALSE(fixture.context.fatalOnError());
+        CHECK_EQ(scheduler.error_limit(), ::verilator_utils::eval_scheduler::max_error_limit);
+        fixture.dut.pending_errors = 1;
+        ::clear_captured_doctest_messages();
+
+        CHECK_THROWS_WITH_AS(scheduler.loop_once(),
+                             ::doctest::Contains{"0ns时因仿真模型内错误停止仿真"},
+                             ::verilator_utils::assertion_error);
+        CHECK(scheduler.is_error());
+        // stop模式对齐Verilator的$stop行为，同时标记错误与结束
+        CHECK(scheduler.is_finish());
+        // stop模式通过异常报告错误，不再额外向doctest注册失败
+        CHECK_EQ(::find_captured_doctest_message("时仿真模型内出现"sv), nullptr);
+    }
+
+    TEST_CASE("report error handling stops at the configured error limit" * doctest::expected_failures{2})
+    {
+        ::model_error_fixture fixture{};
+        auto scheduler{fixture.make_scheduler(::verilator_utils::error_handle_enum::report, 2u)};
+
+        CHECK_EQ(scheduler.error_limit(), 2u);
+        CHECK_EQ(fixture.context.errorLimit(), 2);
+        fixture.dut.pending_errors = 2;
+
+        // 第1个错误未达到上限，报告后继续仿真
+        CHECK_NOTHROW(scheduler.loop_once());
+        CHECK_FALSE(scheduler.is_error());
+        CHECK_FALSE(scheduler.is_finish());
+
+        // 第2个错误到达上限，Verilator标记仿真错误并结束仿真，调度器报告后抛出异常
+        CHECK_THROWS_WITH_AS(scheduler.loop_once(),
+                             ::doctest::Contains{"0ns时因仿真模型内错误停止仿真"},
+                             ::verilator_utils::assertion_error);
+        CHECK(scheduler.is_error());
+        CHECK(scheduler.is_finish());
+    }
+
+    TEST_CASE("changing error handling keeps the Verilator context configuration in sync")
+    {
+        using enum ::verilator_utils::error_handle_enum;
+
+        ::model_error_fixture fixture{};
+        auto scheduler{fixture.make_scheduler(report)};
+        constexpr auto max_error_limit{::verilator_utils::eval_scheduler::max_error_limit};
+
+        scheduler.set_error_handle(fatal);
+        CHECK(fixture.context.fatalOnError());
+        CHECK_EQ(scheduler.error_limit(), 1u);
+
+        scheduler.set_error_handle(report);
+        CHECK_FALSE(fixture.context.fatalOnError());
+        CHECK_EQ(scheduler.error_limit(), max_error_limit);
+
+        // 显式设置的上限在切换处理方式时保持不变
+        scheduler.set_error_limit(5);
+        scheduler.set_error_handle(fatal);
+        CHECK(fixture.context.fatalOnError());
+        CHECK_EQ(scheduler.error_limit(), 5u);
+
+        scheduler.set_error_handle(stop);
+        CHECK_FALSE(fixture.context.fatalOnError());
+        CHECK_EQ(scheduler.error_limit(), 5u);
+
+        // 恢复按处理方式推导上限后，上限随处理方式变化
+        scheduler.set_error_limit(0);
+        CHECK_EQ(scheduler.error_limit(), max_error_limit);
+        scheduler.set_error_handle(fatal);
+        CHECK_EQ(scheduler.error_limit(), 1u);
+    }
+
+    TEST_CASE("set_error_limit rejects values above the maximum")
+    {
+        ::model_error_fixture fixture{};
+        auto scheduler{fixture.make_scheduler()};
+        constexpr auto max_error_limit{::verilator_utils::eval_scheduler::max_error_limit};
+
+        CHECK_THROWS_AS(scheduler.set_error_limit(max_error_limit + 1u), ::verilator_utils::assertion_error);
+        CHECK_EQ(scheduler.error_limit(), max_error_limit);
+
+        scheduler.set_error_limit(max_error_limit);
+        CHECK_EQ(scheduler.error_limit(), max_error_limit);
     }
 }
