@@ -98,6 +98,8 @@ export namespace verilator_utils
         rand_reset{rand_reset_enum::zero_reset};
         /// 是否处于安静模式，即禁用统计信息打印
         bool quiet{};
+        /// 是否启用verilator模型内部断言，可通过命令行选项+verilator+noassert覆盖为关闭
+        bool assert_on{true};
         /// verilator仿真错误处理方式，默认为报告并继续
         ::verilator_utils::error_handle_enum error_handle{::verilator_utils::error_handle_enum::report};
         /// 仿真错误数上限为0表示根据error_handle推导
@@ -206,6 +208,7 @@ export namespace verilator_utils
             context_ = ::std::make_unique<::VerilatedContext>();
             context_->randReset(::std::to_underlying(option.rand_reset));
             context_->quiet(option.quiet);
+            context_->assertOn(option.assert_on);
             if(option.threads != 0) { context_->threads(option.threads); }
             context_->commandArgs(option.argc.value_or(::verilator_utils::detail::dut_context_default_args::args.size()),
                                   option.argv.value_or(::verilator_utils::detail::dut_context_default_args::args.data()));
@@ -390,6 +393,22 @@ export namespace verilator_utils
          * @param quiet 安静模式是否启用
          */
         void set_quiet(bool quiet) noexcept { context_->quiet(quiet); }
+
+        /**
+         * @brief 获取当前上下文是否启用verilator模型内部断言
+         *
+         * @note 不使用assert作为名称，避免与<cassert>的assert宏冲突
+         * @return 是否启用verilator模型内部断言
+         */
+        [[nodiscard]] bool assert_on() const noexcept { return context_->assertOn(); }
+
+        /**
+         * @brief 设置当前上下文是否启用verilator模型内部断言
+         *
+         * @note 通过命令行选项启用+verilator+assert+lock后修改不会生效
+         * @param enable_assert 是否启用verilator模型内部断言
+         */
+        void set_assert_on(bool enable_assert) noexcept { context_->assertOn(enable_assert); }
 
         /**
          * @brief 获取当前上下文的仿真线程数，包括主线程
