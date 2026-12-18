@@ -28,10 +28,10 @@ local function register_target(kind, enable)
         common_settings()
 
         on_config(function (target)
-            local verilator_root = target:pkgenvs()["VERILATOR_ROOT"]
-            if verilator_root then
+            local verilator = target:pkg("verilator")
+            if verilator then
                 for _, runtime in ipairs({ "verilated.cpp", "verilated_threads.cpp", "verilated_cov.cpp" }) do
-                    target:add("files", path.join(verilator_root, "include", runtime), { warnings = "none" })
+                    target:add("files", path.join(verilator:installdir(), "include", runtime), { warnings = "none" })
                 end
             end
         end)

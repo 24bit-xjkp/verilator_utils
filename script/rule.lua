@@ -1,8 +1,8 @@
 rule("verilator_include", function ()
     on_config(function (target)
-        local verilator_root = target:pkgenvs()["VERILATOR_ROOT"]
-        if verilator_root then
-            target:add("includedirs", path.join(verilator_root, "include"), { public = true })
+        local verilator = target:pkg("verilator")
+        if verilator then
+            target:add("includedirs", path.join(verilator:installdir(), "include"), { public = true })
         end
     end)
 end)
