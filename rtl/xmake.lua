@@ -25,7 +25,8 @@ rtl_verilator_target = {
     sync_fifo = {},
     cic_filter = { python = "cic_filter.py", gen_src = "cic_filter_param.sv" },
     fir_filter_wrapper = { python = "fir_filter.py", gen_src = "fir_filter_param.sv" },
-    rand_reset = {}
+    rand_reset = {},
+    error_handle = {},
 }
 
 for name, opt in pairs(rtl_verilator_target) do
