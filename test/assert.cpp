@@ -114,6 +114,7 @@ TEST_SUITE("verilator_utils/assert")
             CHECK(error.trace().empty());
             CHECK(::std::string_view{error.what()}.contains("禁用调用栈"sv));
             CHECK(::std::string_view{error.what()}.contains("test/assert.cpp"sv));
+            CHECK_FALSE(::std::string_view{error.what()}.contains("Stack trace"sv));
         }
         ::verilator_utils::set_assertion_config(backup);
     }
@@ -244,6 +245,92 @@ TEST_SUITE("verilator_utils/assert")
         const auto* message{::find_captured_doctest_message("禁用栈回溯的警告7"sv)};
         REQUIRE_NE(message, nullptr);
         CHECK(message->text.contains("禁用栈回溯的警告7"sv));
+        CHECK_FALSE(message->text.contains("Stack trace"sv));
+        CHECK_FALSE(message->text.contains("Coroutine stack trace"sv));
+
+        ::verilator_utils::set_assertion_config(backup);
+    }
+
+    TEST_CASE("no_fatal_check passes without reporting and is usable in constant evaluation")
+    {
+        static_assert(noexcept(::verilator_utils::no_fatal_check{}(true)));
+
+        ::verilator_utils::no_fatal_check{}(true);
+        ::verilator_utils::no_fatal_check{}(true, "不报告错误{}"sv, 1);
+
+        // 常量求值语境下条件不成立也不报告错误、不影响常量求值
+        constexpr auto evaluated{[] {
+            ::verilator_utils::no_fatal_check{}(true);
+            ::verilator_utils::no_fatal_check{}(false);
+            ::verilator_utils::no_fatal_check{}(false, "常量求值不报告错误{}"sv, 2);
+            return true;
+        }()};
+        static_assert(evaluated);
+    }
+
+    TEST_CASE("no_fatal_check reports failed checks through the test framework without throwing" * doctest::expected_failures{3})
+    {
+        ::clear_captured_doctest_messages();
+
+        CHECK_NOTHROW(::verilator_utils::no_fatal_check{}(false));
+        CHECK_NOTHROW(::verilator_utils::no_fatal_check{}(false, "纯文本错误"sv));
+        CHECK_NOTHROW(::verilator_utils::no_fatal_check{}(false, "测试错误{}"sv, 42));
+
+        const auto* default_message{::find_captured_doctest_message("错误"sv)};
+        REQUIRE_NE(default_message, nullptr);
+        CHECK(default_message->text.starts_with("错误"sv));
+
+        const auto* plain{::find_captured_doctest_message("纯文本错误"sv)};
+        REQUIRE_NE(plain, nullptr);
+        CHECK_EQ(plain->severity, ::doctest::assertType::is_check);
+
+        const auto* formatted{::find_captured_doctest_message("测试错误42"sv)};
+        REQUIRE_NE(formatted, nullptr);
+        CHECK_EQ(formatted->severity, ::doctest::assertType::is_check);
+    }
+
+    TEST_CASE("no_fatal_check appends a function stack trace starting at the caller" * doctest::expected_failures{2})
+    {
+        const auto backup{::verilator_utils::assertion_config()};
+        // 关闭彩色输出，使栈帧内容可以按纯文本匹配
+        ::verilator_utils::set_assertion_config({.force_colors = false, .no_colors = true, .stacktrace = true});
+        ::clear_captured_doctest_messages();
+
+        ::verilator_utils::no_fatal_check{}(false, "纯文本栈回溯错误"sv);
+        ::verilator_utils::no_fatal_check{}(false, "格式化栈回溯错误{}"sv, 42);
+
+        const auto* plain{::find_captured_doctest_message("纯文本栈回溯错误"sv)};
+        REQUIRE_NE(plain, nullptr);
+        CHECK(plain->text.contains("Stack trace (most recent call first):"sv));
+        CHECK(plain->text.contains("test/assert.cpp"sv));
+
+        const auto* formatted{::find_captured_doctest_message("格式化栈回溯错误42"sv)};
+        REQUIRE_NE(formatted, nullptr);
+        CHECK(formatted->text.contains("Stack trace (most recent call first):"sv));
+        CHECK(formatted->text.contains("test/assert.cpp"sv));
+
+        // 检查机制自身的栈帧已从回溯中过滤
+        for(const auto* message: {plain, formatted})
+        {
+            CHECK_FALSE(message->text.contains("verilator_utils::detail::no_fatal_check"sv));
+            CHECK_FALSE(message->text.contains("verilator_utils::detail::generate_assertion_trace"sv));
+            CHECK_FALSE(message->text.contains("cpptrace::"sv));
+        }
+
+        ::verilator_utils::set_assertion_config(backup);
+    }
+
+    TEST_CASE("no_fatal_check omits the stack trace when stack tracing is disabled" * doctest::expected_failures{1})
+    {
+        const auto backup{::verilator_utils::assertion_config()};
+        ::verilator_utils::set_assertion_config({.force_colors = false, .no_colors = true, .stacktrace = false});
+        ::clear_captured_doctest_messages();
+
+        ::verilator_utils::no_fatal_check{}(false, "禁用栈回溯的错误{}"sv, 7);
+
+        const auto* message{::find_captured_doctest_message("禁用栈回溯的错误7"sv)};
+        REQUIRE_NE(message, nullptr);
+        CHECK(message->text.contains("禁用栈回溯的错误7"sv));
         CHECK_FALSE(message->text.contains("Stack trace"sv));
         CHECK_FALSE(message->text.contains("Coroutine stack trace"sv));
 
