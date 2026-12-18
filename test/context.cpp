@@ -67,6 +67,26 @@ namespace
     using quiet_probe_context = ::verilator_utils::dut_context<quiet_probe_dut, void>;
 
     /**
+     * @brief 记录构造时上下文模型内部断言开关的桩DUT
+     *
+     * Verilator生成的模型会在构造时使用上下文的模型内部断言开关，
+     * 因此这里记录模型构造时观察到的取值，以校验dut_context设置assert的时机
+     */
+    struct assert_probe_dut : ::fake_dut
+    {
+        bool observed_assert{};
+
+        explicit assert_probe_dut(::VerilatedContext* context, const char* /* unused */) :
+            ::fake_dut{*context}, observed_assert{context->assertOn()}
+        { context->addModel(this); }
+
+        void final() {}
+    };
+
+    /// 记录构造时上下文模型内部断言开关的DUT上下文类型
+    using assert_probe_context = ::verilator_utils::dut_context<assert_probe_dut, void>;
+
+    /**
      * @brief 记录构造时上下文线程数的桩DUT
      *
      * Verilator生成的模型会在构造时调用addModel，并在其内校验模型线程数不超过上下文线程数，
@@ -674,6 +694,63 @@ TEST_SUITE("verilator_utils/context")
         CHECK_FALSE(::std::isnan(after.walltime));
         CHECK_FALSE(::std::isnan(after.cputime));
         CHECK_FALSE(::std::isnan(after.speed));
+    }
+
+    // --- Verilator模型内部断言 (assert) ---
+
+    TEST_CASE("verilator model assertions default to enabled")
+    {
+        CHECK(::verilator_utils::dut_context_option{}.assert_on);
+        stats_context ctx{
+            {.argc = 0, .argv = nullptr}
+        };
+
+        CHECK(ctx.assert_on());
+        CHECK(ctx.context().assertOn());
+    }
+
+    TEST_CASE("assert option is applied to the context before the DUT is constructed")
+    {
+        constexpr static ::std::array cases{true, false};
+
+        for(const auto enable_assert: cases)
+        {
+            CAPTURE(enable_assert);
+            assert_probe_context ctx{
+                {.assert_on = enable_assert, .argc = 0, .argv = nullptr}
+            };
+
+            CHECK_EQ(ctx.assert_on(), enable_assert);
+            CHECK_EQ(ctx.context().assertOn(), enable_assert);
+            CHECK_EQ(ctx.dut().observed_assert, enable_assert);
+        }
+    }
+
+    TEST_CASE("command line noassert option overrides the context assert option")
+    {
+        ::std::array argv{"unit_test_context", "+verilator+noassert"};
+        assert_probe_context ctx{
+            {.assert_on = true, .argc = 2, .argv = argv.data()}
+        };
+
+        CHECK_FALSE(ctx.assert_on());
+        CHECK_FALSE(ctx.context().assertOn());
+        CHECK_FALSE(ctx.dut().observed_assert);
+    }
+
+    TEST_CASE("assert mode can be toggled after construction")
+    {
+        stats_context ctx{
+            {.argc = 0, .argv = nullptr}
+        };
+
+        ctx.set_assert_on(false);
+        CHECK_FALSE(ctx.assert_on());
+        CHECK_FALSE(ctx.context().assertOn());
+
+        ctx.set_assert_on(true);
+        CHECK(ctx.assert_on());
+        CHECK(ctx.context().assertOn());
     }
 
     // --- 线程数 (threads) ---
