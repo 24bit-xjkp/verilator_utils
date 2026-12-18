@@ -101,14 +101,16 @@ namespace verilator_utils::detail
                     "verilator_utils::assertion_error"sv,
                     "verilator_utils::detail::assert_fail"sv,
                     "verilator_utils::detail::generate_assertion_trace"sv,
+                    "verilator_utils::detail::generate_message_with_trace"sv,
                     "verilator_utils::detail::check"sv,
                     "verilator_utils::detail::warn"sv,
+                    "verilator_utils::detail::no_fatal_check"sv,
                 };
-                const auto erase_begin{::std::ranges::find_if(trace.frames, [](const ::cpptrace::stacktrace_frame& frame) static {
+                const auto erase_end{::std::ranges::find_if(trace.frames, [](const ::cpptrace::stacktrace_frame& frame) static {
                     return ::std::ranges::none_of(internal_names,
                                                   [&frame](::std::string_view name) { return frame.symbol.contains(name); });
                 })};
-                trace.frames.erase(trace.frames.begin(), erase_begin);
+                trace.frames.erase(trace.frames.begin(), erase_end);
                 return trace;
             }
             catch(...)
@@ -168,6 +170,28 @@ namespace verilator_utils::detail
         catch(...)
         {
             return {};
+        }
+    }
+
+    /**
+     * @brief 在栈回溯可用时，生成带有栈回溯信息的消息
+     *
+     * @param message 消息
+     * @return 带有栈回溯信息的消息
+     */
+    ::std::string generate_message_with_trace(::std::string_view message) noexcept
+    {
+        try
+        {
+            const auto trace{::verilator_utils::detail::generate_assertion_trace()};
+            // 未生成栈回溯时不输出空的回溯标题
+            if(trace.empty()) { return ::std::string{message}; }
+            const auto use_color{::verilator_utils::detail::should_colorize_assertion_message()};
+            return ::std::format("{}\n{}"sv, message, trace.to_string(use_color));
+        }
+        catch(...)
+        {
+            ::std::unreachable();
         }
     }
 }  // namespace verilator_utils::detail
@@ -245,6 +269,7 @@ export namespace verilator_utils
         [[nodiscard]] ::std::string generate_message() const noexcept
         {
             const auto use_color{::verilator_utils::detail::should_colorize_assertion_message()};
+            const auto stacktrace{::verilator_utils::detail::assertion_config_t::stacktrace};
             using namespace ::verilator_utils::detail::assertion_color;
             try
             {
@@ -253,7 +278,8 @@ export namespace verilator_utils
                                      use_color ? red : none,
                                      message_,
                                      use_color ? reset : none,
-                                     trace_.to_string(use_color));
+                                     // 未生成栈回溯时不输出空的回溯标题
+                                     stacktrace ? trace_.to_string(use_color) : ""sv);
             }
             catch(...)
             {
@@ -507,20 +533,9 @@ namespace verilator_utils
                 if(condition) [[likely]] { return; }
                 if !consteval
                 {
-                    ADD_MESSAGE_AT(location_.file_name(), location_.line(), [message] noexcept {
-                        try
-                        {
-                            const auto trace{::verilator_utils::detail::generate_assertion_trace()};
-                            // 未生成栈回溯时不输出空的回溯标题
-                            if(trace.empty()) { return ::std::string{message}; }
-                            const auto use_color{::verilator_utils::detail::should_colorize_assertion_message()};
-                            return ::std::format("{}\n{}"sv, message, trace.to_string(use_color));
-                        }
-                        catch(...)
-                        {
-                            ::std::unreachable();
-                        }
-                    }());
+                    ADD_MESSAGE_AT(location_.file_name(),
+                                   location_.line(),
+                                   ::verilator_utils::detail::generate_message_with_trace(message));
                 }
             }
 
@@ -543,9 +558,67 @@ namespace verilator_utils
         private:
             ::std::source_location location_;
         };
+
+        /**
+         * @brief verilator_utils框架的检查器，不会使函数失败
+         *
+         * 条件不成立时通过doctest框架报告错误与函数栈回溯，不抛出异常。
+         * 在常量求值语境中不会报告错误，也不会使常量求值失败。
+         */
+        struct no_fatal_check
+        {
+            /**
+             * @brief 构造检查器对象
+             *
+             * @param location 检查调用处的源代码位置
+             */
+            explicit constexpr no_fatal_check(::std::source_location location = ::std::source_location::current()) noexcept :
+                location_{location}
+            {
+            }
+
+            /**
+             * @brief 错误检查函数
+             *
+             * 条件不成立时向doctest框架报告错误与函数栈回溯，然后继续执行
+             * @note 函数栈回溯由assertion_config_t::stacktrace控制开关
+             * @param condition 错误条件
+             * @param message 错误消息
+             */
+            constexpr void operator() (bool condition, ::std::string_view message = "错误"sv) const noexcept
+            {
+                if(condition) [[likely]] { return; }
+                if !consteval
+                {
+                    ADD_FAIL_CHECK_AT(location_.file_name(),
+                                      location_.line(),
+                                      ::verilator_utils::detail::generate_message_with_trace(message));
+                }
+            }
+
+            /**
+             * @brief 错误检查函数，携带格式化消息
+             *
+             * 条件不成立时向doctest框架报告携带格式化消息与函数栈回溯的错误，然后继续执行
+             * @tparam args_t 格式化参数类型
+             * @param condition 错误条件
+             * @param fmt 格式化字符串
+             * @param args 格式化参数
+             */
+            template <typename... args_t>
+            constexpr void operator() (bool condition, ::std::format_string<args_t...> fmt, args_t&&... args) const noexcept
+            {
+                if(condition) [[likely]] { return; }
+                if !consteval { (*this)(condition, ::std::format(fmt, ::std::forward<args_t>(args)...)); }
+            }
+
+        private:
+            ::std::source_location location_;
+        };
     }  // namespace detail
 
     // 引入verilator_utils命名空间以简化模块内使用
-    using ::verilator_utils::detail::check;  // NOLINT(misc-unused-using-decls)
-    using ::verilator_utils::detail::warn;   // NOLINT(misc-unused-using-decls)
+    using ::verilator_utils::detail::check;           // NOLINT(misc-unused-using-decls)
+    using ::verilator_utils::detail::no_fatal_check;  // NOLINT(misc-unused-using-decls)
+    using ::verilator_utils::detail::warn;            // NOLINT(misc-unused-using-decls)
 }  // namespace verilator_utils
