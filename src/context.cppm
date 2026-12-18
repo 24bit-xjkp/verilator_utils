@@ -98,6 +98,8 @@ export namespace verilator_utils
         rand_reset{rand_reset_enum::zero_reset};
         /// 是否处于安静模式，即禁用统计信息打印
         bool quiet{};
+        /// 线程数，0表示不设置，由Verilator按模型自适应；非0值表示显式设置的线程数
+        unsigned threads{};
         /// 命令行参数数量，默认为传递给程序的命令行参数数量，不进行过滤
         ::std::optional<int> argc{};
         /// 命令行参数数组，默认为传递给程序的命令行参数数组，不进行过滤
@@ -198,6 +200,7 @@ export namespace verilator_utils
             context_ = ::std::make_unique<::VerilatedContext>();
             context_->randReset(::std::to_underlying(option.rand_reset));
             context_->quiet(option.quiet);
+            if(option.threads != 0) { context_->threads(option.threads); }
             context_->commandArgs(option.argc.value_or(::verilator_utils::detail::dut_context_default_args::args.size()),
                                   option.argv.value_or(::verilator_utils::detail::dut_context_default_args::args.data()));
             dut_ = ::std::make_unique<dut_t>(context_.get(),
@@ -367,6 +370,13 @@ export namespace verilator_utils
          * @param quiet 安静模式是否启用
          */
         void set_quiet(bool quiet) noexcept { context_->quiet(quiet); }
+
+        /**
+         * @brief 获取当前上下文的仿真线程数，包括主线程
+         *
+         * @return 仿真线程数
+         */
+        [[nodiscard]] unsigned threads() const noexcept { return context_->threads(); }
 
         /**
          * @brief 执行初始化循环，然后执行调度器循环直到调度器队列为空或者仿真结束，如果启用波形记录器，则记录波形
