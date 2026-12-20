@@ -44,7 +44,7 @@ namespace verilator_utils::detail
 
         void init() { tracer = ::std::make_unique<tracer_t>(); }
 
-        void open(::std::string_view base_name)
+        void open(::std::string_view base_name) const
         {
             constexpr ::std::string_view format_string{[] static consteval noexcept {
                 if constexpr(::std::same_as<tracer_t, ::VerilatedVcdC>) { return "{}.vcd"sv; }
@@ -63,6 +63,10 @@ namespace verilator_utils::detail
 
     template <>
     struct dut_context_tracer<void>
+    {
+    };
+
+    struct dut_context_coverage
     {
     };
 }  // namespace verilator_utils::detail
@@ -144,25 +148,25 @@ export namespace verilator_utils
         double memory_peak;
     };
 
-    /**
-     * @brief DUT上下文类型
-     *
-     * @tparam dut_t DUT类型，必须是VerilatedModel的派生类
-     * @tparam tracer_t 波形记录器类型
-     * @tparam coverage_support Verilator是否开启覆盖率支持
-     */
     template <::std::derived_from<::VerilatedModel> dut_t,
               ::verilator_utils::is_verilator_tracer tracer_t,
               bool coverage_support = true>
-    struct dut_context
+    struct dut_context;
+}  // namespace verilator_utils
+
+namespace verilator_utils::detail
+{
+    struct dut_context_base
     {
+    protected:
+        using dut_ptr_t = ::std::unique_ptr<::VerilatedModel, void (*)(::VerilatedModel*) noexcept>;
+        using scheduler_t = ::verilator_utils::eval_scheduler;
+        using scheduler_ptr_t = ::std::unique_ptr<scheduler_t>;
+
     private:
         ::std::unique_ptr<::VerilatedContext> context_{};
-        ::std::unique_ptr<dut_t> dut_{};
-        ::std::unique_ptr<::verilator_utils::eval_scheduler> scheduler_{};
-        constexpr static auto use_tracer{!::std::is_void_v<tracer_t>};
-        [[no_unique_address]] ::verilator_utils::detail::dut_context_tracer<tracer_t> tracer_{};
-        bool coverage_{};
+        dut_ptr_t dut_{nullptr, nullptr};
+        scheduler_ptr_t scheduler_{};
         ::std::string base_name_{};
 
         /**
@@ -187,27 +191,12 @@ export namespace verilator_utils
         using log_random_seed_context_t = ::doctest::detail::ContextScope<log_random_seed>;
         ::std::unique_ptr<log_random_seed_context_t> random_seed_logger{};
 
-        /**
-         * @brief 将波形记录到跟踪文件中
-         *
-         */
-        static void do_trace(tracer_t* tracer, ::VerilatedContext* context)
-            requires (use_tracer)
-        { tracer->dump(context->time()); }
-
     public:
-        /// 是否启用覆盖率支持
-        constexpr static bool with_coverage_support{coverage_support};
-
-        /**
-         * @brief 构造一个DUT上下文对象
-         *
-         * @param option 配置选项
-         * @note 记录文件会在initial_eval时才打开
-         */
-        explicit dut_context(::verilator_utils::dut_context_option option = {}) : coverage_{option.coverage}
+        explicit dut_context_base(const ::verilator_utils::dut_context_option& option,
+                                  dut_ptr_t (*gen_dut)(const dut_context_base&),
+                                  scheduler_ptr_t (*gen_scheduler)(const dut_context_base&,
+                                                                   const ::verilator_utils::dut_context_option&))
         {
-            // NOLINTBEGIN(cppcoreguidelines-prefer-member-initializer)
             auto&& current_test{*::doctest::getContextOptions()->currentTest};
             context_ = ::std::make_unique<::VerilatedContext>();
             context_->randReset(::std::to_underlying(option.rand_reset));
@@ -217,73 +206,29 @@ export namespace verilator_utils
             if(option.threads != 0) { context_->threads(option.threads); }
             context_->commandArgs(option.argc.value_or(::verilator_utils::detail::dut_context_default_args::args.size()),
                                   option.argv.value_or(::verilator_utils::detail::dut_context_default_args::args.data()));
-            dut_ = ::std::make_unique<dut_t>(context_.get(),
-                                             current_test.m_test_suite == nullptr ? "TOP" : current_test.m_test_suite);
+            dut_ = gen_dut(*this);
             // 覆盖dut内的timescale设置
             context_->timeprecision(::std::to_underlying(option.time_precision));
             context_->timeunit(::std::to_underlying(option.time_unit));
-            scheduler_ = ::std::make_unique<::verilator_utils::eval_scheduler>(*dut_, option.error_handle, option.error_limit);
+            scheduler_ = gen_scheduler(*this, option);
             base_name_ = option.base_name.empty() ? current_test.m_name : option.base_name;
-
-            if constexpr(use_tracer)
-            {
-                static_assert(dut_t::traceCapable, "Verilator生成代码时未开启trace支持");
-                context_->traceEverOn(true);
-                tracer_.init();
-                dut_->trace(tracer_.get(), option.trace_level);
-            }
-
-            if constexpr(!coverage_support)
-            {
-                ::verilator_utils::check{}(!coverage_, "未启用覆盖率支持，设置coverage_support以启用该功能"sv);
-            }
-
             random_seed_logger = ::std::make_unique<log_random_seed_context_t>(
                 ::doctest::detail::MakeContextScope(log_random_seed{context_.get()}));
-            // NOLINTEND(cppcoreguidelines-prefer-member-initializer)
         }
 
-        dut_context(const dut_context&) = delete;
-        dut_context& operator= (const dut_context&) = delete;
-        dut_context(dut_context&&) noexcept = default;
-        dut_context& operator= (dut_context&&) noexcept = delete;
+        dut_context_base(const dut_context_base&) = delete;
+        dut_context_base& operator= (const dut_context_base&) = delete;
+        dut_context_base(dut_context_base&&) noexcept = default;
+        dut_context_base& operator= (dut_context_base&&) noexcept = delete;
+        ~dut_context_base() noexcept = default;
 
-        ~dut_context() noexcept
-        {
-            if(dut_ == nullptr) { return; }
-            dut_->final();
-            if constexpr(coverage_support)
-            {
-                if(coverage_ && scheduler_->eval_stage() != ::verilator_utils::eval_scheduler::eval_stage_enum::not_begin)
-                {
-                    context_->coverageFilename(::std::format("{}.dat"sv, base_name_));
-                    context_->coveragep()->write();
-                }
-            }
-        }
+        [[nodiscard]] ::VerilatedModel* dut_ptr() const noexcept { return dut_.get(); }
 
         /**
          * @brief 执行一次调度器循环，如果启用波形记录器，则记录波形
          *
          */
-        void loop_once() { scheduler_->loop_once(); }
-
-        /**
-         * @brief 执行调度器的初始化循环，如果启用波形记录器，则记录波形
-         *
-         * @note 会创建波形记录文件
-         */
-        void initial_eval()
-        {
-            scheduler_->initial_eval();
-            if constexpr(use_tracer)
-            {
-                tracer_.open(base_name_);
-                do_trace(tracer_.get(), context_.get());
-                scheduler_->register_eval_end_callback(
-                    [tracer = tracer_.get(), context = context_.get()] { do_trace(tracer, context); });
-            }
-        }
+        void loop_once() const { scheduler_->loop_once(); }
 
         /**
          * @brief 获取当前上下文中生成文件的基本名称，不带后缀名
@@ -300,7 +245,7 @@ export namespace verilator_utils
          */
         void set_base_name(::std::string_view base_name)
         {
-            ::verilator_utils::check{}(scheduler_->eval_stage() == ::verilator_utils::eval_scheduler::eval_stage_enum::not_begin,
+            ::verilator_utils::check{}(scheduler_->eval_stage() == scheduler_t::eval_stage_enum::not_begin,
                                        "必须在initial_eval之前设置文件基本名称"sv);
             this->base_name_ = base_name;
         }
@@ -310,31 +255,14 @@ export namespace verilator_utils
          *
          * @return Verilator上下文对象引用
          */
-        auto&& context(this auto&& self) noexcept { return *self.context_; }
-
-        /**
-         * @brief 获取DUT对象引用
-         *
-         * @return DUT对象引用
-         */
-        auto&& dut(this auto&& self) noexcept { return *self.dut_; }
+        [[nodiscard]] ::VerilatedContext& context() const noexcept { return *context_; }
 
         /**
          * @brief 获取调度器对象引用
          *
          * @return 调度器对象引用
          */
-        auto&& scheduler(this auto&& self) noexcept { return *self.scheduler_; }
-
-        /**
-         * @brief 获取跟踪器引用
-         *
-         * 只有当tracer_t不为void，即启用跟踪器时可调用
-         * @return 跟踪器引用
-         */
-        auto&& tracer(this auto&& self) noexcept
-            requires (use_tracer)
-        { return *self.tracer_.get(); }
+        [[nodiscard]] scheduler_t& scheduler() const noexcept { return *scheduler_; }
 
         /**
          * @brief 获取当前上下文的随机种子
@@ -348,7 +276,7 @@ export namespace verilator_utils
          *
          * @param seed 随机种子，0表示从系统默认熵池选取随机种子
          */
-        void set_seed(int seed)
+        void set_seed(int seed) const
         {
             if(seed == 0)
             {
@@ -365,28 +293,8 @@ export namespace verilator_utils
          *
          * @return 可执行文件所在路径
          */
-        [[nodiscard]] ::std::filesystem::path binary_path() const
+        [[nodiscard]] static ::std::filesystem::path binary_path()
         { return ::std::filesystem::canonical(::verilator_utils::detail::dut_context_default_args::args[0]); }
-
-        /**
-         * @brief 判断当前上下文中覆盖率记录是否启用
-         *
-         * @return 覆盖率记录是否启用
-         */
-        [[nodiscard]] bool coverage() const noexcept
-        {
-            if constexpr(coverage_support) { return coverage_; }
-            return false;
-        }
-
-        /**
-         * @brief 设置覆盖率记录是否启用
-         *
-         * @param enable_coverage 覆盖率记录是否启用
-         */
-        void set_coverage(bool enable_coverage) noexcept
-            requires (coverage_support)
-        { coverage_ = enable_coverage; }
 
         /**
          * @brief 获取当前上下文的仿真错误数上限
@@ -400,7 +308,7 @@ export namespace verilator_utils
          *
          * @param error_limit 仿真错误数上限
          */
-        void set_error_limit(unsigned error_limit) { scheduler_->set_error_limit(error_limit); }
+        void set_error_limit(unsigned error_limit) const { scheduler_->set_error_limit(error_limit); }
 
         /**
          * @brief 判断当前上下文是否处于安静模式
@@ -414,7 +322,7 @@ export namespace verilator_utils
          *
          * @param quiet 安静模式是否启用
          */
-        void set_quiet(bool quiet) noexcept { context_->quiet(quiet); }
+        void set_quiet(bool quiet) const noexcept { context_->quiet(quiet); }
 
         /**
          * @brief 获取当前上下文是否启用verilator模型内部断言
@@ -430,7 +338,7 @@ export namespace verilator_utils
          * @note 通过命令行选项启用+verilator+assert+lock后修改不会生效
          * @param enable_assert 是否启用verilator模型内部断言
          */
-        void set_assert_on(bool enable_assert) noexcept { context_->assertOn(enable_assert); }
+        void set_assert_on(bool enable_assert) const noexcept { context_->assertOn(enable_assert); }
 
         /**
          * @brief 获取当前上下文的仿真线程数，包括主线程
@@ -440,25 +348,12 @@ export namespace verilator_utils
         [[nodiscard]] unsigned threads() const noexcept { return context_->threads(); }
 
         /**
-         * @brief 执行初始化循环，然后执行调度器循环直到调度器队列为空或者仿真结束，如果启用波形记录器，则记录波形
-         *
-         * @param max_eval_time 最大仿真时长，为0表示无限制
-         * @note 会创建波形记录文件
-         */
-        void loop_until_finish(::verilator_utils::femtosecond_t max_eval_time = 0_fs)
-        {
-            if(max_eval_time != 0_fs) { add_task(::verilator_utils::max_eval_time(max_eval_time)); }
-            initial_eval();
-            scheduler_->loop_until_finish();
-        }
-
-        /**
          * @brief 向调度器中添加任务
          *
          * @param task 要添加的任务
          * @note 相当于在绑定的调度器对象scheduler上调用add_task
          */
-        void add_task(::verilator_utils::task<void> task) { scheduler_->add_task(::std::move(task)); }
+        void add_task(::verilator_utils::task<void> task) const { scheduler_->add_task(::std::move(task)); }
 
         /**
          * @brief 获取统计信息
@@ -467,9 +362,9 @@ export namespace verilator_utils
          */
         [[nodiscard]] ::verilator_utils::dut_context_stats stats() const
         {
-            auto simtime{scheduler_->time_in_time_unit()};
+            const auto simtime{scheduler_->time_in_time_unit()};
             // 时间单位的指数，e.g. fs -> -15
-            auto time_unit{context_->timeunit()};
+            const auto time_unit{context_->timeunit()};
             constexpr static auto qnan{::std::numeric_limits<double>::quiet_NaN()};
             const bool quiet_mode{quiet()};
             double walltime{qnan};
@@ -524,6 +419,208 @@ export namespace verilator_utils
                     cputime,
                     speed,
                     static_cast<double>(memory_peak) / 1024.0 / 1024.0};
+        }
+    };
+}  // namespace verilator_utils::detail
+
+export namespace verilator_utils
+{
+    /**
+     * @brief DUT上下文类型
+     *
+     * @tparam dut_t DUT类型，必须是VerilatedModel的派生类
+     * @tparam tracer_t 波形记录器类型
+     * @tparam coverage_support Verilator是否开启覆盖率支持
+     */
+    template <::std::derived_from<::VerilatedModel> dut_t,
+              ::verilator_utils::is_verilator_tracer tracer_t,
+              bool coverage_support = true>
+    struct dut_context : ::verilator_utils::detail::dut_context_base
+    {
+    private:
+        constexpr static auto use_tracer{!::std::is_void_v<tracer_t>};
+        [[no_unique_address]] ::verilator_utils::detail::dut_context_tracer<tracer_t> tracer_{};
+        using coverage_t = ::std::conditional_t<coverage_support, bool, ::verilator_utils::detail::dut_context_coverage>;
+        [[no_unique_address]] coverage_t coverage_{};
+        using ::verilator_utils::detail::dut_context_base::dut_ptr;
+
+        /**
+         * @brief 将波形记录到跟踪文件中
+         *
+         */
+        static void do_trace(tracer_t* tracer, ::VerilatedContext& context)
+            requires (use_tracer)
+        { tracer->dump(context.time()); }
+
+        /**
+         * @brief dut智能指针的删除器
+         *
+         * VerilatedModel的析构函数是`protected`的，必须转回子类进行析构
+         * @param dut 指针
+         */
+        static void dut_deleter(::VerilatedModel* dut) noexcept { ::std::unique_ptr<dut_t> _{static_cast<dut_t*>(dut)}; }
+
+        /**
+         * @brief 创建dut
+         *
+         * @return dut智能指针
+         */
+        [[nodiscard]] dut_ptr_t gen_dut(this const ::verilator_utils::detail::dut_context_base& self)
+        {
+            auto&& current_test{*::doctest::getContextOptions()->currentTest};
+            const char* top_module_name{current_test.m_test_suite == nullptr ? "TOP" : current_test.m_test_suite};
+            return dut_ptr_t{new dut_t(&self.context(), top_module_name), &dut_deleter};
+        }
+
+        /**
+         * @brief 创建调度器
+         *
+         * @param option 配置选项
+         * @return 调度器智能指针
+         */
+        [[nodiscard]] scheduler_ptr_t gen_scheduler(this const ::verilator_utils::detail::dut_context_base& self,
+                                                    const ::verilator_utils::dut_context_option& option)
+        { return ::std::make_unique<scheduler_t>(*static_cast<dut_t*>(self.dut_ptr()), option.error_handle, option.error_limit); }
+
+    public:
+        /// 是否启用覆盖率支持
+        constexpr static bool with_coverage_support{coverage_support};
+
+        /**
+         * @brief 构造一个DUT上下文对象
+         *
+         * @param option 配置选项
+         * @note 记录文件会在initial_eval时才打开
+         */
+        explicit dut_context(const ::verilator_utils::dut_context_option& option = {}) :
+            ::verilator_utils::detail::dut_context_base{option, &dut_context::gen_dut, &dut_context::gen_scheduler}
+        {
+            if constexpr(use_tracer)
+            {
+                static_assert(dut_t::traceCapable, "Verilator生成代码时未开启trace支持");
+                context().traceEverOn(true);
+                tracer_.init();
+                dut().trace(tracer_.get(), option.trace_level);
+            }
+
+            if constexpr(coverage_support) { coverage_ = option.coverage; }
+            else
+            {
+                ::verilator_utils::check{}(!option.coverage, "未启用覆盖率支持，设置coverage_support以启用该功能"sv);
+            }
+        }
+
+        dut_context(const dut_context&) = delete;
+        dut_context& operator= (const dut_context&) = delete;
+        dut_context(dut_context&&) noexcept = default;
+        dut_context& operator= (dut_context&&) noexcept = delete;
+
+        ~dut_context() noexcept
+        {
+            if(dut_ptr() == nullptr) { return; }
+            dut().final();
+            if constexpr(coverage_support)
+            {
+                if(scheduler().eval_stage() != scheduler_t::eval_stage_enum::not_begin) { write_coverage(); }
+            }
+        }
+
+        /**
+         * @brief 执行调度器的初始化循环
+         *
+         * 如果启用波形记录器，则记录波形
+         * @note 会创建波形记录文件
+         */
+        void initial_eval() const
+        {
+            scheduler().initial_eval();
+            if constexpr(use_tracer)
+            {
+                tracer_.open(base_name());
+                do_trace(tracer_.get(), context());
+                scheduler().register_eval_end_callback(
+                    [tracer = tracer_.get(), &context = context()] { do_trace(tracer, context); });
+            }
+        }
+
+        /**
+         * @brief 获取DUT对象引用
+         *
+         * @return DUT对象引用
+         */
+        dut_t& dut() const noexcept { return *static_cast<dut_t*>(dut_ptr()); }
+
+        /**
+         * @brief 获取跟踪器引用
+         *
+         * 只有当tracer_t不为void，即启用跟踪器时可调用
+         * @return 跟踪器引用
+         */
+        auto&& tracer() const noexcept
+            requires (use_tracer)
+        { return *tracer_.get(); }
+
+        /**
+         * @brief 判断当前上下文中覆盖率记录是否启用
+         *
+         * @return 覆盖率记录是否启用
+         */
+        [[nodiscard]] bool coverage() const noexcept
+        {
+            if constexpr(coverage_support) { return coverage_; }
+            return false;
+        }
+
+        /**
+         * @brief 设置覆盖率记录是否启用
+         *
+         * @param enable_coverage 覆盖率记录是否启用
+         */
+        void set_coverage(bool enable_coverage) noexcept
+            requires (coverage_support)
+        { coverage_ = enable_coverage; }
+
+        /**
+         * @brief 写入覆盖率文件
+         *
+         */
+        void write_coverage() const
+            requires (coverage_support)
+        {
+            if(coverage_) { context().coveragep()->write(::std::format("{}.dat"sv, base_name())); }
+        }
+
+        /**
+         * @brief 将覆盖率计数器清零
+         *
+         */
+        void zero_coverage() const
+            requires (coverage_support)
+        {
+            if(coverage_) { context().coveragep()->zero(); }
+        }
+
+        /**
+         * @brief 清除所有覆盖率计数器
+         *
+         */
+        void clear_coverage() const
+            requires (coverage_support)
+        {
+            if(coverage_) { context().coveragep()->clear(); }
+        }
+
+        /**
+         * @brief 执行初始化循环，然后执行调度器循环直到调度器队列为空或者仿真结束，如果启用波形记录器，则记录波形
+         *
+         * @param max_eval_time 最大仿真时长，为0表示无限制
+         * @note 会创建波形记录文件
+         */
+        void loop_until_finish(::verilator_utils::femtosecond_t max_eval_time = 0_fs) const
+        {
+            if(max_eval_time != 0_fs) { add_task(::verilator_utils::max_eval_time(max_eval_time)); }
+            initial_eval();
+            scheduler().loop_until_finish();
         }
     };
 }  // namespace verilator_utils
