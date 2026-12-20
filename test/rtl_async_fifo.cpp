@@ -246,7 +246,7 @@ TEST_SUITE("async_fifo")
 {
     TEST_CASE("write_slow_read_fast")
     {
-        dut_context_t ctx{option};
+        const dut_context_t ctx{option};
         port_t port{ctx.dut()};
 
         ctx.add_task(generate_async_reset(port.rst, rst_period));
@@ -258,7 +258,7 @@ TEST_SUITE("async_fifo")
 
     TEST_CASE("write_fast_read_slow")
     {
-        dut_context_t ctx{option};
+        const dut_context_t ctx{option};
         port_t port{ctx.dut()};
 
         ctx.add_task(generate_async_reset(port.rst, rst_period));
@@ -270,7 +270,7 @@ TEST_SUITE("async_fifo")
 
     TEST_CASE("write_slow_read_fast_random")
     {
-        dut_context_t ctx{option};
+        const dut_context_t ctx{option};
         port_t port{ctx.dut()};
 
         ctx.add_task(generate_async_reset(port.rst, rst_period));
@@ -283,7 +283,7 @@ TEST_SUITE("async_fifo")
 
     TEST_CASE("write_fast_read_slow_random")
     {
-        dut_context_t ctx{option};
+        const dut_context_t ctx{option};
         port_t port{ctx.dut()};
 
         ctx.add_task(generate_async_reset(port.rst, rst_period));

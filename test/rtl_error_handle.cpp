@@ -33,7 +33,7 @@ namespace
     constexpr auto expected_failures{5zu};
     constexpr auto error_limit{3zu};
 
-    void do_check(dut_context_t& ctx)
+    void do_check(const dut_context_t& ctx)
     {
         port_t port{ctx.dut()};
         port.in = 1;
@@ -49,7 +49,7 @@ namespace
         ctx.loop_until_finish(20_ns);
     }
 
-    void check_error_exception(dut_context_t& ctx)
+    void check_error_exception(const dut_context_t& ctx)
     {
         bool caught{};
         try
@@ -66,7 +66,7 @@ namespace
         }
         catch(...)
         {
-            FAIL("应当只抛出assertion_error");
+            FAIL_CHECK("应当只抛出assertion_error");
         }
         CHECK(caught);
     }
@@ -77,7 +77,7 @@ TEST_SUITE("error_handle")
     // 调度器直接向doctest注册了错误，无法捕获，因此该用例预期出现指定数量的失败
     TEST_CASE("report" * doctest::expected_failures{expected_failures})
     {
-        auto ctx{get_context(error_handle_enum::report)};
+        const auto ctx{get_context(error_handle_enum::report)};
         do_check(ctx);
         CHECK(ctx.scheduler().is_finish());
         CHECK_FALSE(ctx.scheduler().is_error());
@@ -85,13 +85,13 @@ TEST_SUITE("error_handle")
 
     TEST_CASE("stop")
     {
-        auto ctx{get_context(error_handle_enum::stop)};
+        const auto ctx{get_context(error_handle_enum::stop)};
         check_error_exception(ctx);
     }
 
     TEST_CASE("report_with_error_limit" * doctest::expected_failures{error_limit})
     {
-        auto ctx{get_context(error_handle_enum::report, error_limit)};
+        const auto ctx{get_context(error_handle_enum::report, error_limit)};
         check_error_exception(ctx);
     }
 }

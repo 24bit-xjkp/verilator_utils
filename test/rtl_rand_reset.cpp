@@ -38,7 +38,7 @@ namespace
     constexpr auto all_zeros{0zu};
     constexpr auto all_ones{0xffffzu};
 
-    void do_check(dut_context_t& ctx, port_t& port, std::function_ref<void()> reset_check)
+    void do_check(const dut_context_t& ctx, port_t& port, std::function_ref<void()> reset_check)
     {
         const auto do_verify{[&] -> task<void> {
             reset_check();

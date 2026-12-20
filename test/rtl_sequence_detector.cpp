@@ -40,7 +40,7 @@ TEST_SUITE("sequence_detector")
 {
     TEST_CASE("sequence_detector")
     {
-        dut_context_t ctx{option};
+        const dut_context_t ctx{option};
         port_t port{ctx.dut()};
 
         ctx.add_task(generate_clock(port.clk, 2_ns));

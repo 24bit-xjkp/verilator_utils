@@ -31,7 +31,7 @@ TEST_SUITE("counter")
 {
     TEST_CASE("counter")
     {
-        dut_context_t ctx{
+        const dut_context_t ctx{
             {.coverage = true, .time_precision = verilator_time_unit::ns, .threads = VM_THREADS}
         };
         port_t port{ctx.dut()};

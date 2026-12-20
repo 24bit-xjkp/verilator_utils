@@ -265,6 +265,29 @@ namespace
     /// 启用覆盖率支持的统计功能测试夹具
     using stats_fixture = basic_stats_fixture<stats_context>;
 
+    /**
+     * @brief 临时切换当前工作目录，析构时恢复
+     *
+     * 用于隔离Verilator按默认文件名生成的文件，避免污染测试运行目录
+     */
+    struct current_path_guard
+    {
+        ::std::filesystem::path original{::std::filesystem::current_path()};
+
+        explicit current_path_guard(const ::std::filesystem::path& path) { ::std::filesystem::current_path(path); }
+
+        ~current_path_guard() noexcept
+        {
+            ::std::error_code error{};
+            ::std::filesystem::current_path(original, error);
+        }
+
+        current_path_guard(const current_path_guard&) = delete;
+        current_path_guard& operator= (const current_path_guard&) = delete;
+        current_path_guard(current_path_guard&&) = delete;
+        current_path_guard& operator= (current_path_guard&&) = delete;
+    };
+
     using namespace ::verilator_utils::verilator;
 }  // namespace
 
@@ -339,7 +362,7 @@ TEST_SUITE("verilator_utils/context")
 
     TEST_CASE("stats report a zero speed in femtoseconds per second")
     {
-        stats_fixture fixture{};
+        const stats_fixture fixture{};
         const auto stats{fixture.ctx.stats()};
 
         CHECK_EQ(stats.simtime, 0.0);
@@ -450,7 +473,7 @@ TEST_SUITE("verilator_utils/context")
 
         try
         {
-            stats_context ctx{};
+            const stats_context ctx{};
             // 构造dut_context即把记录随机种子的上下文作用域注册到doctest，无需调用seed()
             expected_seed = static_cast<::std::size_t>(ctx.context().randSeed());
             throw ::std::runtime_error{::std::string{"模拟断言失败时的栈展开"sv}};
@@ -474,7 +497,7 @@ TEST_SUITE("verilator_utils/context")
     {
         const auto active_before{::doctest::IReporter::get_num_active_contexts()};
 
-        stats_context ctx{};
+        const stats_context ctx{};
         const auto active_after_construction{::doctest::IReporter::get_num_active_contexts()};
 
         // 访问随机种子不会重复注册记录随机种子的上下文作用域
@@ -571,7 +594,7 @@ TEST_SUITE("verilator_utils/context")
     TEST_CASE("random seed defaults to the Verilator default")
     {
         CHECK_EQ(::verilator_utils::dut_context_option{}.rand_seed, 1);
-        stats_context ctx{
+        const stats_context ctx{
             {.argc = 0, .argv = nullptr}
         };
 
@@ -586,7 +609,7 @@ TEST_SUITE("verilator_utils/context")
         for(const auto seed: cases)
         {
             CAPTURE(seed);
-            rand_seed_probe_context ctx{
+            const rand_seed_probe_context ctx{
                 {.rand_seed = seed, .argc = 0, .argv = nullptr}
             };
             const auto actual{ctx.seed()};
@@ -608,7 +631,7 @@ TEST_SUITE("verilator_utils/context")
     TEST_CASE("command line seed option overrides the context option")
     {
         ::std::array argv{"unit_test_context", "+verilator+seed+2026"};
-        rand_seed_probe_context ctx{
+        const rand_seed_probe_context ctx{
             {.rand_seed = 7, .argc = 2, .argv = argv.data()}
         };
 
@@ -620,7 +643,7 @@ TEST_SUITE("verilator_utils/context")
     TEST_CASE("command line zero seed resolves to a non-zero seed")
     {
         ::std::array argv{"unit_test_context", "+verilator+seed+0"};
-        rand_seed_probe_context ctx{
+        const rand_seed_probe_context ctx{
             {.rand_seed = 7, .argc = 2, .argv = argv.data()}
         };
         const auto actual{ctx.seed()};
@@ -633,7 +656,7 @@ TEST_SUITE("verilator_utils/context")
 
     TEST_CASE("random seed can be changed after construction")
     {
-        stats_context ctx{
+        const stats_context ctx{
             {.argc = 0, .argv = nullptr}
         };
 
@@ -655,7 +678,7 @@ TEST_SUITE("verilator_utils/context")
 
         try
         {
-            stats_context ctx{
+            const stats_context ctx{
                 {.argc = 0, .argv = nullptr}
             };
             ctx.set_seed(314159);
@@ -685,7 +708,7 @@ TEST_SUITE("verilator_utils/context")
         for(const auto mode: modes)
         {
             CAPTURE(mode);
-            rand_reset_probe_context ctx{
+            const rand_reset_probe_context ctx{
                 {.rand_reset = mode, .argc = 0, .argv = nullptr}
             };
 
@@ -696,7 +719,7 @@ TEST_SUITE("verilator_utils/context")
 
     TEST_CASE("rand reset defaults to zero initialization")
     {
-        stats_context ctx{
+        const stats_context ctx{
             {.argc = 0, .argv = nullptr}
         };
 
@@ -706,7 +729,7 @@ TEST_SUITE("verilator_utils/context")
     TEST_CASE("command line rand reset option overrides the context option")
     {
         ::std::array argv{"unit_test_context", "+verilator+rand+reset+1"};
-        stats_context ctx{
+        const stats_context ctx{
             {.rand_reset = ::verilator_utils::dut_context_option::rand_reset_enum::zero_reset, .argc = 2, .argv = argv.data()}
         };
         CHECK_EQ(ctx.context().randReset(), 1);
@@ -716,7 +739,7 @@ TEST_SUITE("verilator_utils/context")
 
     TEST_CASE("quiet mode defaults to disabled")
     {
-        stats_context ctx{
+        const stats_context ctx{
             {.argc = 0, .argv = nullptr}
         };
 
@@ -726,7 +749,7 @@ TEST_SUITE("verilator_utils/context")
 
     TEST_CASE("quiet option is applied to the context before the DUT is constructed")
     {
-        quiet_probe_context ctx{
+        const quiet_probe_context ctx{
             {.quiet = true, .argc = 0, .argv = nullptr}
         };
 
@@ -738,7 +761,7 @@ TEST_SUITE("verilator_utils/context")
     TEST_CASE("command line quiet option overrides the context option")
     {
         ::std::array argv{"unit_test_context", "+verilator+quiet"};
-        stats_context ctx{
+        const stats_context ctx{
             {.quiet = false, .argc = 2, .argv = argv.data()}
         };
 
@@ -748,7 +771,7 @@ TEST_SUITE("verilator_utils/context")
 
     TEST_CASE("quiet mode can be toggled after construction")
     {
-        stats_context ctx{
+        const stats_context ctx{
             {.argc = 0, .argv = nullptr}
         };
 
@@ -830,7 +853,7 @@ TEST_SUITE("verilator_utils/context")
     TEST_CASE("verilator model assertions default to enabled")
     {
         CHECK(::verilator_utils::dut_context_option{}.assert_on);
-        stats_context ctx{
+        const stats_context ctx{
             {.argc = 0, .argv = nullptr}
         };
 
@@ -845,7 +868,7 @@ TEST_SUITE("verilator_utils/context")
         for(const auto enable_assert: cases)
         {
             CAPTURE(enable_assert);
-            assert_probe_context ctx{
+            const assert_probe_context ctx{
                 {.assert_on = enable_assert, .argc = 0, .argv = nullptr}
             };
 
@@ -858,7 +881,7 @@ TEST_SUITE("verilator_utils/context")
     TEST_CASE("command line noassert option overrides the context assert option")
     {
         ::std::array argv{"unit_test_context", "+verilator+noassert"};
-        assert_probe_context ctx{
+        const assert_probe_context ctx{
             {.assert_on = true, .argc = 2, .argv = argv.data()}
         };
 
@@ -869,7 +892,7 @@ TEST_SUITE("verilator_utils/context")
 
     TEST_CASE("assert mode can be toggled after construction")
     {
-        stats_context ctx{
+        const stats_context ctx{
             {.argc = 0, .argv = nullptr}
         };
 
@@ -887,7 +910,7 @@ TEST_SUITE("verilator_utils/context")
     TEST_CASE("thread count defaults to the Verilator adaptive value")
     {
         const ::VerilatedContext reference{};
-        threads_probe_context<1> ctx{
+        const threads_probe_context<1> ctx{
             {.argc = 0, .argv = nullptr}
         };
 
@@ -904,7 +927,7 @@ TEST_SUITE("verilator_utils/context")
         for(const auto threads: cases)
         {
             CAPTURE(threads);
-            threads_probe_context<1> ctx{
+            const threads_probe_context<1> ctx{
                 {.threads = threads, .argc = 0, .argv = nullptr}
             };
 
@@ -917,7 +940,7 @@ TEST_SUITE("verilator_utils/context")
     TEST_CASE("zero thread count leaves the thread count to the Verilator adaptive behavior")
     {
         const ::VerilatedContext reference{};
-        threads_probe_context<2> ctx{
+        const threads_probe_context<2> ctx{
             {.threads = 0, .argc = 0, .argv = nullptr}
         };
 
@@ -931,7 +954,7 @@ TEST_SUITE("verilator_utils/context")
 
     TEST_CASE("threads option can satisfy a multithreaded model")
     {
-        threads_probe_context<2> ctx{
+        const threads_probe_context<2> ctx{
             {.threads = 2, .argc = 0, .argv = nullptr}
         };
 
@@ -945,7 +968,7 @@ TEST_SUITE("verilator_utils/context")
 
     TEST_CASE("error handling defaults to report and derives the maximum error limit")
     {
-        stats_context ctx{
+        const stats_context ctx{
             {.argc = 0, .argv = nullptr}
         };
 
@@ -981,7 +1004,7 @@ TEST_SUITE("verilator_utils/context")
         {
             CAPTURE(error_handle);
             CAPTURE(error_limit);
-            stats_context ctx{
+            const stats_context ctx{
                 {.error_handle = error_handle, .error_limit = error_limit, .argc = 0, .argv = nullptr}
             };
             CHECK_EQ(ctx.scheduler().error_handle(), error_handle);
@@ -993,7 +1016,7 @@ TEST_SUITE("verilator_utils/context")
 
     TEST_CASE("set_error_limit validates and updates the Verilator context")
     {
-        stats_context ctx{
+        const stats_context ctx{
             {.argc = 0, .argv = nullptr}
         };
         constexpr auto max_error_limit{::verilator_utils::dut_context_option::max_error_limit};
@@ -1007,6 +1030,16 @@ TEST_SUITE("verilator_utils/context")
 
         ctx.set_error_limit(0);
         CHECK_EQ(ctx.error_limit(), max_error_limit);
+    }
+
+    TEST_CASE("invalid error limit option is rejected during construction")
+    {
+        constexpr auto max_error_limit{::verilator_utils::dut_context_option::max_error_limit};
+        CHECK_THROWS_WITH_AS((stats_context{
+                                 {.error_limit = max_error_limit + 1u, .argc = 0, .argv = nullptr}
+        }),
+                             ::doctest::Contains{"非法的仿真错误数上限"},
+                             ::verilator_utils::assertion_error);
     }
 
     TEST_CASE("coverage data file is written when the simulation has started")
@@ -1046,12 +1079,15 @@ TEST_SUITE("verilator_utils/context")
 
     TEST_CASE("coverage data file is not written when the simulation never starts")
     {
-        const auto coverage_file{::std::filesystem::temp_directory_path() / "verilator_utils_context_not_started.dat"sv};
-        ::std::filesystem::remove(coverage_file);
-        const auto base_name{(coverage_file.parent_path() / coverage_file.stem()).native()};
+        const auto work_dir{::std::filesystem::temp_directory_path() / "verilator_utils_context_not_started"sv};
+        ::std::filesystem::remove_all(work_dir);
+        ::std::filesystem::create_directories(work_dir);
+        const auto coverage_file{work_dir / "verilator_utils_context_not_started.dat"sv};
+        const auto base_name{(work_dir / coverage_file.stem()).native()};
 
         {
-            stats_fixture fixture{
+            const current_path_guard cwd_guard{work_dir};
+            const stats_fixture fixture{
                 {.coverage = true, .base_name = base_name}
             };
             CHECK(fixture.ctx.coverage());
@@ -1060,6 +1096,9 @@ TEST_SUITE("verilator_utils/context")
         }
 
         CHECK_FALSE(::std::filesystem::exists(coverage_file));
+        // 未开始仿真时也不应按Verilator默认文件名在工作目录写出coverage.dat
+        CHECK_FALSE(::std::filesystem::exists(work_dir / "coverage.dat"sv));
+        ::std::filesystem::remove_all(work_dir);
     }
 
     TEST_CASE("coverage recording can be toggled after construction")
@@ -1079,6 +1118,76 @@ TEST_SUITE("verilator_utils/context")
         }
 
         CHECK_FALSE(::std::filesystem::exists(coverage_file));
+    }
+
+    TEST_CASE("coverage can be enabled after the simulation has started")
+    {
+        const auto coverage_file{::std::filesystem::temp_directory_path() / "verilator_utils_context_late_coverage.dat"sv};
+        ::std::filesystem::remove(coverage_file);
+        const auto base_name{(coverage_file.parent_path() / coverage_file.stem()).native()};
+
+        {
+            stats_fixture fixture{{.base_name = base_name}};
+            CHECK_FALSE(fixture.ctx.coverage());
+            // advance会调用initial_eval，之后才开启覆盖率仍应按base_name写出
+            static_cast<void>(fixture.advance(1_ns));
+            fixture.ctx.set_coverage(true);
+            CHECK(fixture.ctx.coverage());
+        }
+
+        REQUIRE(::std::filesystem::exists(coverage_file));
+        CHECK_GT(::std::filesystem::file_size(coverage_file), 0u);
+        ::std::filesystem::remove(coverage_file);
+    }
+
+    TEST_CASE("write_coverage does nothing when coverage recording is disabled")
+    {
+        const auto coverage_file{::std::filesystem::temp_directory_path() / "verilator_utils_context_write_disabled.dat"sv};
+        ::std::filesystem::remove(coverage_file);
+        const auto base_name{(coverage_file.parent_path() / coverage_file.stem()).native()};
+
+        {
+            const stats_fixture fixture{{.base_name = base_name}};
+            CHECK_FALSE(fixture.ctx.coverage());
+            fixture.ctx.write_coverage();
+        }
+
+        CHECK_FALSE(::std::filesystem::exists(coverage_file));
+    }
+
+    TEST_CASE("coverage counters can be written, zeroed and cleared on demand")
+    {
+        const auto coverage_file{::std::filesystem::temp_directory_path() / "verilator_utils_context_manual_coverage.dat"sv};
+        ::std::filesystem::remove(coverage_file);
+        const auto base_name{(coverage_file.parent_path() / coverage_file.stem()).native()};
+        ::std::uint32_t counter{};
+
+        {
+            const stats_fixture fixture{
+                {.coverage = true, .base_name = base_name}
+            };
+            auto* cov_context{fixture.ctx.context().coveragep()};
+            // 按Verilator内部顺序注册一个覆盖率计数点
+            cov_context->_inserti(&counter);
+            cov_context->_insertf("test/context.cpp", ::std::source_location::current().line());
+            cov_context->_insertp("hier", "verilator_utils_context_manual_coverage");
+            counter = 5;
+
+            fixture.ctx.write_coverage();
+            REQUIRE(::std::filesystem::exists(coverage_file));
+            CHECK_GT(::std::filesystem::file_size(coverage_file), 22u);  // 大于文件头
+
+            fixture.ctx.zero_coverage();
+            CHECK_EQ(counter, 0u);
+
+            counter = 9;
+            fixture.ctx.clear_coverage();
+            fixture.ctx.write_coverage();
+            // 清除所有计数点后只应写出文件头
+            CHECK_EQ(::std::filesystem::file_size(coverage_file), 22u);
+        }
+
+        ::std::filesystem::remove(coverage_file);
     }
 
     // --- 可选覆盖率支持 (coverage_support) ---

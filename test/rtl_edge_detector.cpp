@@ -31,7 +31,7 @@ TEST_SUITE("edge_detector")
 {
     TEST_CASE("edge_detector")
     {
-        dut_context_t ctx{
+        const dut_context_t ctx{
             {.coverage = true, .time_precision = verilator_time_unit::ps_10, .threads = VM_THREADS}
         };
         port_t port{ctx.dut()};
