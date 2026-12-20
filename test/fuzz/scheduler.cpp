@@ -1416,7 +1416,7 @@ namespace
         }
         catch(const ::verilator_utils::eval_timeout_exception&)
         {
-            // 仿真超时异常按原样传播：超时任务已结束仿真并标记错误
+            // 仿真超时异常按原样传播：超时任务已结束仿真
             ++timeouts;
             scheduler.finish();
         }

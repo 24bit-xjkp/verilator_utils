@@ -888,6 +888,7 @@ export namespace verilator_utils
      * 该函数会在到达最大仿真时间时自动通过eval_finish结束仿真。
      * @param duration 最大仿真时间
      * @return 子任务，通常应通过add_task放入调度器中
+     * @note 超时不会设置调度器错误状态，is_error()仅反映Verilator模型内部错误
      * @code {.cpp}
      * dut_context<dut_t, void> ctx;
      * // 添加时钟激励
@@ -900,7 +901,6 @@ export namespace verilator_utils
     {
         co_await ::verilator_utils::wait_time(duration);
         auto&& scheduler{co_await ::verilator_utils::scheduler()};
-        scheduler.error();
         scheduler.finish();
         throw ::verilator_utils::eval_timeout_exception{};
     }

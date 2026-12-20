@@ -584,7 +584,8 @@ TEST_SUITE("verilator_utils/task")
         CHECK_THROWS_AS(scheduler.loop_until_finish(), ::verilator_utils::eval_timeout_exception);
 
         CHECK_EQ(scheduler.time_in_time_precision(), 4u);
-        CHECK(scheduler.is_error());
+        // 超时只结束仿真，错误状态仅表示Verilator模型内部错误
+        CHECK_FALSE(scheduler.is_error());
         CHECK(scheduler.is_finish());
     }
 
@@ -601,6 +602,30 @@ TEST_SUITE("verilator_utils/task")
 
         scheduler.add_task(timeout_parent());
         CHECK_THROWS_AS(scheduler.loop_until_finish(), ::verilator_utils::eval_timeout_exception);
+    }
+
+    TEST_CASE("timeout awaited in a task finishes the scheduler without a model error assertion")
+    {
+        ::scheduler_fixture fixture{};
+        auto scheduler{fixture.make_scheduler()};
+        bool canceled{};
+
+        const auto waiter{[&] -> ::verilator_utils::task<void> {
+            try
+            {
+                co_await ::verilator_utils::max_eval_time(4_ps);
+            }
+            catch(const ::verilator_utils::eval_finish_exception&)
+            {
+                canceled = true;
+            }
+        }};
+        scheduler.add_task(waiter());
+
+        CHECK_NOTHROW(scheduler.loop_until_finish());
+        CHECK(canceled);
+        CHECK_FALSE(scheduler.is_error());
+        CHECK(scheduler.is_finish());
     }
 
     TEST_CASE("stacktrace_frame formatter renders coroutine role, function and location")
