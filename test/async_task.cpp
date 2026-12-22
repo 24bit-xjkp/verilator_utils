@@ -589,6 +589,197 @@ TEST_SUITE("verilator_utils/async_task")
         CHECK(joined);
     }
 
+    TEST_CASE("spawn_pool pool accessor exposes the task pool for cancellation")
+    {
+        ::scheduler_fixture fixture{};
+        auto scheduler{fixture.make_scheduler()};
+        bool child_started{};
+        bool resumed_after_wait{};
+        bool canceled{};
+        bool cancel_collected{};
+        bool drained{};
+
+        const auto child{
+            [&] -> ::verilator_utils::task<void> {
+                child_started = true;
+                co_await ::verilator_utils::wait_time(5_ps);
+                resumed_after_wait = true;
+            },
+        };
+
+        const auto parent{
+            [&] -> ::verilator_utils::task<void> {
+                auto pool{co_await ::verilator_utils::spawn_pool()};
+                static_assert(::std::is_same_v<decltype(pool.pool()), const ::std::vector<::verilator_utils::async_task>&>);
+                const auto& tasks{pool.pool()};
+                CHECK(tasks.empty());
+                pool.add_task(child());
+                REQUIRE_EQ(tasks.size(), 1u);
+                // 访问器返回任务池本身而不是副本：加入任务后立即可见
+                CHECK_EQ(::std::addressof(tasks.front()), ::std::addressof(pool.pool().front()));
+                CHECK(tasks.front().joinable());
+                CHECK(tasks.front().cancel_possible());
+                CHECK_FALSE(tasks.front().cancel_requested());
+
+                // 让出执行权，使子任务开始执行并挂起在等待队列上
+                co_await ::verilator_utils::wait_time(1_ps);
+                CHECK(child_started);
+                CHECK_EQ(tasks.front().promise().status, ::verilator_utils::task<void>::status_enum::suspended);
+
+                // 通过任务池访问器取消子任务，再由join_all汇总取消异常
+                tasks.front().cancel();
+                canceled = tasks.front().cancel_requested();
+                CHECK_FALSE(tasks.front().cancel_possible());
+
+                try
+                {
+                    co_await pool.join_all();
+                }
+                catch(const ::verilator_utils::spawn_pool::join_all_exception& join_all_exception)
+                {
+                    const auto& exceptions{join_all_exception.exceptions()};
+                    REQUIRE_EQ(exceptions.size(), 1u);
+                    try
+                    {
+                        ::std::rethrow_exception(exceptions.front());
+                    }
+                    catch(const ::verilator_utils::subtask_cancel_exception&)
+                    {
+                        cancel_collected = true;
+                    }
+                }
+                drained = pool.empty();
+                CHECK(pool.pool().empty());
+            },
+        };
+
+        scheduler.add_task(parent());
+        CHECK_NOTHROW(scheduler.loop_until_finish());
+        CHECK(child_started);
+        CHECK_FALSE(resumed_after_wait);
+        CHECK(canceled);
+        CHECK(cancel_collected);
+        CHECK(drained);
+    }
+
+    TEST_CASE("spawn_pool pool accessor allows canceling a child while join_all is pending")
+    {
+        ::scheduler_fixture fixture{};
+        auto scheduler{fixture.make_scheduler()};
+        // spawn_pool同时是类型名与函数名，非elaborated类型说明符会被函数名遮蔽
+        const struct ::verilator_utils::spawn_pool* external_pool{};
+        bool child_started{};
+        bool resumed_after_wait{};
+        bool cancel_collected{};
+        ::std::size_t exception_count{};
+
+        const auto child{
+            [&] -> ::verilator_utils::task<void> {
+                child_started = true;
+                co_await ::verilator_utils::wait_time(5_ps);
+                resumed_after_wait = true;
+            },
+        };
+
+        const auto parent{
+            [&] -> ::verilator_utils::task<void> {
+                auto pool{co_await ::verilator_utils::spawn_pool()};
+                external_pool = ::std::addressof(pool);
+                pool.add_task(child());
+                try
+                {
+                    co_await pool.join_all();
+                }
+                catch(const ::verilator_utils::spawn_pool::join_all_exception& join_all_exception)
+                {
+                    const auto& exceptions{join_all_exception.exceptions()};
+                    exception_count = exceptions.size();
+                    if(!exceptions.empty())
+                    {
+                        try
+                        {
+                            ::std::rethrow_exception(exceptions.front());
+                        }
+                        catch(const ::verilator_utils::subtask_cancel_exception&)
+                        {
+                            cancel_collected = true;
+                        }
+                    }
+                }
+            },
+        };
+
+        scheduler.add_task(parent());
+        scheduler.initial_eval();
+        REQUIRE_NE(external_pool, nullptr);
+        const auto& tasks{external_pool->pool()};
+        REQUIRE_EQ(tasks.size(), 1u);
+        CHECK(child_started);
+        // join_all挂起时任务仍持有协程句柄，外部可检查取消状态
+        CHECK(tasks.front().joinable());
+        CHECK(tasks.front().cancel_possible());
+
+        // 父协程挂起在join_all上时，从外部通过访问器取消子任务
+        tasks.front().cancel();
+        CHECK(tasks.front().cancel_requested());
+
+        CHECK_NOTHROW(scheduler.loop_until_finish());
+        CHECK_FALSE(resumed_after_wait);
+        CHECK(cancel_collected);
+        CHECK_EQ(exception_count, 1u);
+    }
+
+    TEST_CASE("async_task keeps its coroutine while awaited so it can be canceled externally")
+    {
+        ::scheduler_fixture fixture{};
+        auto scheduler{fixture.make_scheduler()};
+        ::verilator_utils::async_task* external_task{};
+        bool child_started{};
+        bool resumed_after_wait{};
+        bool cancel_caught{};
+        bool parent_finished{};
+
+        const auto child{
+            [&] -> ::verilator_utils::task<void> {
+                child_started = true;
+                co_await ::verilator_utils::wait_time(5_ps);
+                resumed_after_wait = true;
+            },
+        };
+
+        const auto parent{
+            [&] -> ::verilator_utils::task<void> {
+                auto async_child{co_await ::verilator_utils::to_async(child())};
+                external_task = ::std::addressof(async_child);
+                try
+                {
+                    co_await async_child;
+                }
+                catch(const ::verilator_utils::subtask_cancel_exception&)
+                {
+                    cancel_caught = true;
+                }
+                CHECK_FALSE(async_child.joinable());
+                parent_finished = true;
+            },
+        };
+
+        scheduler.add_task(parent());
+        scheduler.initial_eval();
+        REQUIRE_NE(external_task, nullptr);
+        CHECK(child_started);
+        // 等待挂起期间任务对象仍持有协程句柄，可以被外部取消
+        CHECK(external_task->joinable());
+        CHECK(external_task->cancel_possible());
+        external_task->cancel();
+        CHECK(external_task->cancel_requested());
+
+        CHECK_NOTHROW(scheduler.loop_until_finish());
+        CHECK_FALSE(resumed_after_wait);
+        CHECK(cancel_caught);
+        CHECK(parent_finished);
+    }
+
     TEST_CASE("spawn_pool join_all waits for every child and collects exceptions")
     {
         ::scheduler_fixture fixture{};
