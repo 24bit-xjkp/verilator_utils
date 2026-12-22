@@ -161,8 +161,8 @@ export namespace verilator_utils
          */
         struct async_task_awaiter : ::verilator_utils::detail::with_promise_awaiter
         {
-            /// 子任务的协程柄
-            handle_t subhandle;
+            /// 指向子任务协程柄的指针，等待期间async_task对象必须保持存活且不被移动
+            handle_t* subhandle;
             /// 父任务的承诺指针
             ::verilator_utils::detail::promise_base* promise{};
 
@@ -173,18 +173,18 @@ export namespace verilator_utils
              *
              * @return 子任务已执行完则立即完成
              */
-            [[nodiscard]] bool await_ready() const { return subhandle.done(); }
+            [[nodiscard]] bool await_ready() const { return subhandle->done(); }
 
             /**
              * @brief 向调度器事件队列中注册等待事件，然后挂起协程
              *
              * @param handle 当前任务的协程柄
-             * @note 等待关系不成立时无法确定子协程应托管给哪个调度器，且协程柄已脱离任务对象，
+             * @note 等待关系不成立时无法确定子协程应托管给哪个调度器，且任务对象仍持有子协程句柄，
              * 无法通过异常处理重新控制子协程，因此以不可恢复断言终止程序
              */
             void await_suspend(handle_t handle) const
             {
-                auto&& promise{subhandle.promise()};
+                auto&& promise{subhandle->promise()};
                 promise.is_async = false;
                 ::verilator_utils::check{}(::std::nothrow,
                                            promise.parent == handle,
@@ -199,13 +199,13 @@ export namespace verilator_utils
              * @note 异步任务下，父子任务同时存在于调度队列中，不能在子任务完成前恢复父任务
              * @throws 若子任务抛出异常则重新抛出异常
              */
-            void await_resume() const { ::verilator_utils::detail::check_before_parent_resume(promise, subhandle); }
+            void await_resume() const { ::verilator_utils::detail::check_before_parent_resume(promise, *subhandle); }
+
+            explicit async_task_awaiter(handle_t& subhandle) noexcept : subhandle{&subhandle} {}
 
             async_task_awaiter(const async_task_awaiter&) = delete;
             async_task_awaiter& operator= (const async_task_awaiter&) = delete;
             async_task_awaiter& operator= (async_task_awaiter&&) = delete;
-
-            explicit async_task_awaiter(handle_t subhandle) noexcept : subhandle{subhandle} {}
 
             async_task_awaiter(async_task_awaiter&& other) noexcept :
                 subhandle{::std::exchange(other.subhandle, nullptr)}, promise{other.promise}
@@ -215,14 +215,14 @@ export namespace verilator_utils
             ~async_task_awaiter() noexcept
             {
                 // 等待关系在await_suspend处已断言成立，恢复父协程时子协程必然已执行完毕
-                if(subhandle != nullptr) { subhandle.destroy(); }
+                if(subhandle != nullptr) { ::std::exchange(*subhandle, nullptr).destroy(); }
             }
         };
 
         async_task_awaiter operator co_await()
         {
             ::verilator_utils::check{}(joinable(), "异步任务未绑定协程，不能等待"sv);
-            return async_task_awaiter{::std::exchange(handle_, nullptr)};
+            return async_task_awaiter{handle_};
         }
 
     private:
@@ -285,14 +285,16 @@ export namespace verilator_utils
             [[nodiscard]] const exceptions_t& exceptions() const noexcept { return exceptions_; }
         };
 
-    private:
+        /// 任务池类型
         using pool_t = ::std::vector<::verilator_utils::async_task>;
-        /// 任务池
-        pool_t pool;
-        /// 父协程状态对
-        ::verilator_utils::detail::coroutine_pair pair;
         /// 同步任务类型
         using task_t = ::verilator_utils::task<void>;
+
+    private:
+        /// 任务池
+        pool_t pool_;
+        /// 父协程状态对
+        ::verilator_utils::detail::coroutine_pair pair;
 
         /**
          * @brief 执行join_all操作
@@ -304,8 +306,8 @@ export namespace verilator_utils
             ::std::vector<::std::exception_ptr> exceptions{};
             const auto handle{co_await ::verilator_utils::handle<task_t::promise_type>()};
             // 统一修改父协程
-            for(auto&& subtask: pool) { subtask.promise().parent = handle; }
-            for(auto&& subtask: pool)
+            for(auto&& subtask: pool_) { subtask.promise().parent = handle; }
+            for(auto&& subtask: pool_)
             {
                 try
                 {
@@ -316,7 +318,7 @@ export namespace verilator_utils
                     exceptions.emplace_back(::std::current_exception());
                 }
             }
-            pool.clear();
+            pool_.clear();
             if(!exceptions.empty()) { throw join_all_exception{::std::move(exceptions)}; }
         }
 
@@ -443,7 +445,7 @@ export namespace verilator_utils
          *
          * @param pair 父协程状态对
          */
-        explicit spawn_pool(::verilator_utils::detail::coroutine_pair pair) noexcept : pool{}, pair{pair} {}
+        explicit spawn_pool(::verilator_utils::detail::coroutine_pair pair) noexcept : pool_{}, pair{pair} {}
 
         spawn_pool(const spawn_pool&) = delete;
         spawn_pool& operator= (const spawn_pool&) = delete;
@@ -459,7 +461,7 @@ export namespace verilator_utils
         void add_task(task_t task)
         {
             ::verilator_utils::check{}(task.joinable(), "任务未绑定协程，不能转化为异步任务"sv);
-            pool.emplace_back(pair, ::std::move(task));
+            pool_.emplace_back(pair, ::std::move(task));
         }
 
         /**
@@ -467,14 +469,14 @@ export namespace verilator_utils
          *
          * @return 任务池是否为空
          */
-        [[nodiscard]] bool empty() const { return pool.empty(); };
+        [[nodiscard]] bool empty() const { return pool_.empty(); };
 
         /**
          * @brief 判断任务池是否可等待
          *
          * @return 任务池是否可等待
          */
-        [[nodiscard]] bool joinable() const { return !pool.empty(); };
+        [[nodiscard]] bool joinable() const { return !pool_.empty(); };
 
         /**
          * @brief 等待任务池中所有任务完成
@@ -495,7 +497,7 @@ export namespace verilator_utils
         [[nodiscard]] join_any_awaiter join_any()
         {
             ::verilator_utils::check{}(joinable(), "任务集合不能为空"sv);
-            return join_any_awaiter{pool};
+            return join_any_awaiter{pool_};
         }
 
         /**
@@ -506,9 +508,16 @@ export namespace verilator_utils
         [[nodiscard]] ::std::suspend_never join_none()
         {
             ::verilator_utils::check{}(joinable(), "任务集合不能为空"sv);
-            pool.clear();
+            pool_.clear();
             return ::std::suspend_never{};
         }
+
+        /**
+         * @brief 获取任务池
+         *
+         * @return 任务池引用
+         */
+        [[nodiscard]] const pool_t& pool() const noexcept { return pool_; }
     };
 }  // namespace verilator_utils
 
