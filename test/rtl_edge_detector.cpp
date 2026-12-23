@@ -15,9 +15,9 @@ namespace
         bit_slice<CData> clk;
         bit_slice<CData> rst;
         bit_slice<CData> signal;
-        bit_slice<CData> rising;
-        bit_slice<CData> falling;
-        bit_slice<CData> both;
+        const bit_slice<CData> rising;
+        const bit_slice<CData> falling;
+        const bit_slice<CData> both;
 
         explicit port_t(dut_t& dut) :
             clk{dut.clk}, rst{dut.rst}, signal{dut.signal}, rising{dut.rising, boolean}, falling{dut.falling, boolean},

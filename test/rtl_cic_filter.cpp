@@ -18,8 +18,8 @@ namespace
         bit_slice<CData> rst;
         bit_slice<CData> i_valid;
         vector_slice<::SData> in;
-        vector_slice<::SData> out;
-        bit_slice<CData> o_valid;
+        const vector_slice<::SData> out;
+        const bit_slice<CData> o_valid;
 
         using data_t = std::int16_t;
         constexpr static auto width{16zu};

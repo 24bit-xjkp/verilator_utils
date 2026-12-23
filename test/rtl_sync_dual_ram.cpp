@@ -22,9 +22,9 @@ namespace
         bit_slice<CData> clk;
         bit_slice<CData> read_enable;
         vector_slice<CData> read_addr;
-        vector_slice<CData> read_data_read_first;
-        vector_slice<CData> read_data_write_first;
-        vector_slice<CData> read_data_no_change;
+        const vector_slice<CData> read_data_read_first;
+        const vector_slice<CData> read_data_write_first;
+        const vector_slice<CData> read_data_no_change;
         bit_slice<CData> write_enable;
         vector_slice<CData> write_addr;
         vector_slice<CData> write_data;

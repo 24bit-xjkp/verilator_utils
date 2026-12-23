@@ -15,12 +15,12 @@ namespace
         bit_slice<CData> rst;
         bit_slice<CData> i_clk;
         bit_slice<CData> i_valid;
-        bit_slice<CData> i_ready;
+        const bit_slice<CData> i_ready;
         vector_slice<CData> i_data;
         bit_slice<CData> o_clk;
-        bit_slice<CData> o_valid;
+        const bit_slice<CData> o_valid;
         bit_slice<CData> o_ready;
-        vector_slice<CData> o_data;
+        const vector_slice<CData> o_data;
         constexpr static auto width{8zu};
         constexpr static auto depth{8zu};
 

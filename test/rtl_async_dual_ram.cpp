@@ -17,7 +17,7 @@ namespace
         bit_slice<CData> read_clk;
         bit_slice<CData> read_enable;
         vector_slice<CData> read_addr;
-        vector_slice<CData> read_data;
+        const vector_slice<CData> read_data;
         bit_slice<CData> write_clk;
         bit_slice<CData> write_enable;
         vector_slice<CData> write_addr;

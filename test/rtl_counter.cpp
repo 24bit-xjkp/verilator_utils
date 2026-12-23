@@ -16,8 +16,8 @@ namespace
         bit_slice<CData> clk;
         bit_slice<CData> rst;
         bit_slice<CData> enable;
-        vector_slice<CData> count;
-        bit_slice<CData> overflow;
+        const vector_slice<CData> count;
+        const bit_slice<CData> overflow;
 
         explicit port_t(dut_t& dut) :
             clk{dut.clk}, rst{dut.rst}, enable{dut.enable, boolean}, count{dut.count, 4, dec_unsigned},

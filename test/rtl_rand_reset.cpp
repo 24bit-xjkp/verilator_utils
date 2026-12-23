@@ -15,7 +15,7 @@ namespace
     {
         bit_slice<CData> clk;
         bit_slice<CData> rst;
-        vector_slice<::SData> out;
+        const vector_slice<::SData> out;
 
         explicit port_t(dut_t& dut) : clk{dut.clk}, rst{dut.rst}, out{dut.out, 16} {}
     };

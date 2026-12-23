@@ -16,7 +16,7 @@ namespace
         bit_slice<CData> clk;
         bit_slice<CData> enable;
         bit_slice<CData> bit_stream;
-        bit_slice<CData> result;
+        const bit_slice<CData> result;
 
         explicit port_t(dut_t& dut) : clk{dut.clk}, enable{dut.enable}, bit_stream{dut.bit_stream}, result{dut.result, boolean} {}
     };

@@ -24,7 +24,7 @@ namespace
         bit_slice<CData> enable;
         vector_slice<CData> initial_value;
         bit_slice<CData> lfsr_feedback;
-        bit_slice<CData> result;
+        const bit_slice<CData> result;
         constexpr static auto lfsr_width{7zu};
 
         explicit port_t(dut_t& dut) :
@@ -52,11 +52,9 @@ TEST_SUITE("lfsr_m7")
         dut_context_t ctx{option};
         port_t port{ctx.dut()};
 
-        format_wrapper<std::uint64_t> lfsr_feedback{
-            std::to_underlying(GENERATE(lfsr_feedback_t::fibonacci, lfsr_feedback_t::galois)),
-            port.lfsr_feedback.width(),
-            port.lfsr_feedback.format(),
-        };
+        using enum lfsr_feedback_t;
+        const auto feedback_enum{GENERATE(fibonacci, galois)};
+        const format_wrapper<std::uint64_t> lfsr_feedback{std::to_underlying(feedback_enum), port.lfsr_feedback.dump_format()};
         CAPTURE(lfsr_feedback);
         port.lfsr_feedback = lfsr_feedback;
         ctx.set_base_name(std::format("lfsr_m7_{}"sv, lfsr_feedback));
@@ -64,8 +62,7 @@ TEST_SUITE("lfsr_m7")
         const auto do_verify{
             [&] -> task<void> {
                 constexpr static auto period{(1zu << port.lfsr_width) - 1zu};
-                auto&& ref{port.lfsr_feedback == std::to_underlying(lfsr_feedback_t::fibonacci) ? fibonacci_lfsr_generator
-                                                                                                : galois_lfsr_generator};
+                const auto&& ref{feedback_enum == fibonacci ? fibonacci_lfsr_generator : galois_lfsr_generator};
 
                 for(const auto unwrapped_initial_value: initial_value_table)
                 {

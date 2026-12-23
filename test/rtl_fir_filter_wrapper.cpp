@@ -19,8 +19,8 @@ namespace
         bit_slice<CData> rst;
         bit_slice<CData> i_valid;
         vector_slice<::SData> in;
-        unpacked_array<::SData, filter_num> out;
-        unpacked_array<CData, filter_num> o_valid;
+        const unpacked_array<::SData, filter_num> out;
+        const unpacked_array<CData, filter_num> o_valid;
 
         using data_t = std::int16_t;
         constexpr static auto width{16zu};
