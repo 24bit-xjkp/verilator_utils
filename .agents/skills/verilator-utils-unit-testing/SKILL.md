@@ -146,7 +146,7 @@ ctx.loop_until_finish();
 | `wait_reset_finish(rst, active_high = true)` | 等待复位信号无效 |
 | `wait_time` / `wait_event` / `wait_posedge` / `wait_negedge` / `wait_alledge` | 时间、事件与边沿等待 |
 | `wait_eval_stage` / `verify_at` / `wait_verify` / `wait_stimulate` | 评估阶段与激励/验证时机 |
-| `max_eval_time(duration)` | 仿真超时保护：到时后结束仿真并抛出 `eval_timeout_exception`，不设置调度器错误状态 |
+| `max_eval_time(duration)` | 仿真超时保护：到时后触发断言失败（`assertion_error`），不设置调度器错误状态与结束状态 |
 | `eval_finish()` / `time_in_string()` / `time_in_time_precision()` / `scheduler()` / `stacktrace()` | 结束仿真、读取时间、读取调度器、协程栈回溯（均为可等待体） |
 
 需要精确签名时以 `src/task.cppm` 的注释为准。

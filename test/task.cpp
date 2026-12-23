@@ -574,58 +574,85 @@ TEST_SUITE("verilator_utils/task")
         CHECK_EQ(scheduler.time_in_time_precision(), 2u);
     }
 
-    TEST_CASE("maximum evaluation time finishes the scheduler")
+    TEST_CASE("maximum evaluation time fails with an assertion when reached")
     {
         ::scheduler_fixture fixture{};
         auto scheduler{fixture.make_scheduler()};
 
         scheduler.add_task(::verilator_utils::max_eval_time(4_ps));
-        // 仿真超时异常按原样传播到调度器外，不包装为coroutine_exception
-        CHECK_THROWS_AS(scheduler.loop_until_finish(), ::verilator_utils::eval_timeout_exception);
 
+        bool timed_out{};
+        try
+        {
+            scheduler.loop_until_finish();
+        }
+        catch(const ::verilator_utils::coroutine_exception& exception)
+        {
+            const auto* const original{exception.as<::verilator_utils::assertion_error>()};
+            REQUIRE_NE(original, nullptr);
+            timed_out = original->message().contains("已达到最大仿真时间"sv);
+        }
+        CHECK(timed_out);
         CHECK_EQ(scheduler.time_in_time_precision(), 4u);
-        // 超时只结束仿真，错误状态仅表示Verilator模型内部错误
+        // 超时断言不设置调度器错误状态，错误状态仅表示Verilator模型内部错误
         CHECK_FALSE(scheduler.is_error());
-        CHECK(scheduler.is_finish());
+        // 超时断言不调用eval_finish，因此结束状态保持未设置
+        CHECK_FALSE(scheduler.is_finish());
     }
 
-    TEST_CASE("eval_timeout_exception from a subtask propagates unchanged")
+    TEST_CASE("maximum evaluation time assertion propagates through a waiting task")
     {
         ::scheduler_fixture fixture{};
         auto scheduler{fixture.make_scheduler()};
+        bool caught{};
+        bool has_timeout_frame{};
 
-        const auto timeout_child{[] -> ::verilator_utils::task<void> {
-            throw ::verilator_utils::eval_timeout_exception{};
-            co_return;
-        }};
-        const auto timeout_parent{[&] -> ::verilator_utils::task<void> { co_await timeout_child(); }};
+        const auto waiter{[&] -> ::verilator_utils::task<void> { co_await ::verilator_utils::max_eval_time(4_ps); }};
+        scheduler.add_task(waiter());
 
-        scheduler.add_task(timeout_parent());
-        CHECK_THROWS_AS(scheduler.loop_until_finish(), ::verilator_utils::eval_timeout_exception);
+        try
+        {
+            scheduler.loop_until_finish();
+        }
+        catch(const ::verilator_utils::coroutine_exception& exception)
+        {
+            const auto* const original{exception.as<::verilator_utils::assertion_error>()};
+            REQUIRE_NE(original, nullptr);
+            caught = original->message().contains("已达到最大仿真时间"sv);
+            has_timeout_frame = ::std::ranges::any_of(exception.stacktrace().frames, [](const auto& frame) {
+                return ::std::string_view{frame.location.function_name()}.contains("max_eval_time"sv);
+            });
+        }
+        CHECK(caught);
+        CHECK(has_timeout_frame);
+        CHECK_FALSE(scheduler.is_error());
+        CHECK_FALSE(scheduler.is_finish());
+        CHECK_EQ(scheduler.time_in_time_precision(), 4u);
     }
 
-    TEST_CASE("timeout awaited in a task finishes the scheduler without a model error assertion")
+    TEST_CASE("maximum evaluation time can be caught as an assertion inside a task")
     {
         ::scheduler_fixture fixture{};
         auto scheduler{fixture.make_scheduler()};
-        bool canceled{};
+        bool caught{};
 
         const auto waiter{[&] -> ::verilator_utils::task<void> {
             try
             {
                 co_await ::verilator_utils::max_eval_time(4_ps);
             }
-            catch(const ::verilator_utils::eval_finish_exception&)
+            catch(const ::verilator_utils::assertion_error& error)
             {
-                canceled = true;
+                caught = error.message().contains("已达到最大仿真时间"sv);
             }
         }};
         scheduler.add_task(waiter());
 
         CHECK_NOTHROW(scheduler.loop_until_finish());
-        CHECK(canceled);
+        CHECK(caught);
         CHECK_FALSE(scheduler.is_error());
-        CHECK(scheduler.is_finish());
+        CHECK_FALSE(scheduler.is_finish());
+        CHECK_EQ(scheduler.time_in_time_precision(), 4u);
     }
 
     TEST_CASE("stacktrace_frame formatter renders coroutine role, function and location")

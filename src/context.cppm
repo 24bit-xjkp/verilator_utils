@@ -614,6 +614,7 @@ export namespace verilator_utils
          * @brief 执行初始化循环，然后执行调度器循环直到调度器队列为空或者仿真结束，如果启用波形记录器，则记录波形
          *
          * @param max_eval_time 最大仿真时长，为0表示无限制
+         * @note 到达最大仿真时长时触发断言失败并终止仿真
          * @note 会创建波形记录文件
          */
         void loop_until_finish(::verilator_utils::femtosecond_t max_eval_time = 0_fs) const

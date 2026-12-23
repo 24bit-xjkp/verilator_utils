@@ -884,11 +884,13 @@ export namespace verilator_utils
 
     /**
      * @brief 设置最大仿真时间
+     *
      * 由于generate_clock会不断生成时钟激励，因此需要手动通过eval_finish结束仿真，否则仿真会无限执行。
-     * 该函数会在到达最大仿真时间时自动通过eval_finish结束仿真。
+     * 该函数会在到达最大仿真时间时通过断言失败终止仿真。
      * @param duration 最大仿真时间
      * @return 子任务，通常应通过add_task放入调度器中
-     * @note 超时不会设置调度器错误状态，is_error()仅反映Verilator模型内部错误
+     * @throws assertion_error 到达最大仿真时间时断言失败
+     * @note 超时不会设置调度器错误状态和结束状态
      * @code {.cpp}
      * dut_context<dut_t, void> ctx;
      * // 添加时钟激励
@@ -900,9 +902,7 @@ export namespace verilator_utils
     [[nodiscard]] ::verilator_utils::task<void> max_eval_time(::verilator_utils::femtosecond_t duration)
     {
         co_await ::verilator_utils::wait_time(duration);
-        auto&& scheduler{co_await ::verilator_utils::scheduler()};
-        scheduler.finish();
-        throw ::verilator_utils::eval_timeout_exception{};
+        ::verilator_utils::check{}(false, "已达到最大仿真时间{}"sv, co_await time_in_string());
     }
 
     /**

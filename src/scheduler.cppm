@@ -49,15 +49,6 @@ export namespace verilator_utils
     };
 
     /**
-     * @brief 仿真超时异常类
-     *
-     */
-    struct eval_timeout_exception : ::std::runtime_error
-    {
-        eval_timeout_exception() noexcept : ::std::runtime_error{"仿真超时退出"} {}
-    };
-
-    /**
      * @brief 基于协程的电路评估调度器
      *
      */
@@ -2323,10 +2314,6 @@ namespace verilator_utils
             catch(const ::verilator_utils::coroutine_exception&)  // NOLINT(bugprone-empty-catch)
             {
                 // 已经加入协程栈回溯信息，不进行处理
-            }
-            catch(const ::verilator_utils::eval_timeout_exception&)  // NOLINT(bugprone-empty-catch)
-            {
-                // 仿真超时异常按原样传播到调度器外，不附加协程栈回溯信息
             }
             catch(...)
             {

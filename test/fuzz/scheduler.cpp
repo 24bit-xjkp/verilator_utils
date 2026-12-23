@@ -50,7 +50,7 @@ namespace
         mailbox,
         /// LFSR生成器
         lfsr,
-        /// 最大仿真时间：触发仿真超时退出
+        /// 最大仿真时间：触发仿真超时断言
         max_eval_time,
         /// 非阻塞接口与调度器状态查询
         nonblocking,
@@ -421,7 +421,7 @@ namespace
         const bool is_assertion{error.as<::verilator_utils::assertion_error>() != nullptr};
         const bool is_probe{error.as<::probe_error>() != nullptr};
         ::fuzz::check(is_assertion != is_probe, static_cast<::std::uint64_t>(is_assertion));
-        ::fuzz::check(error.as<::verilator_utils::eval_timeout_exception>() == nullptr);
+        ::fuzz::check(error.as<::std::logic_error>() == nullptr);
         try
         {
             error.rethrow_exception();
@@ -991,7 +991,7 @@ namespace
                 case op_t::lfsr:  // LFSR生成器
                     ::check_lfsr(current);
                     break;
-                case op_t::max_eval_time:  // 最大仿真时间：触发仿真超时退出
+                case op_t::max_eval_time:  // 最大仿真时间：触发仿真超时断言
                 {
                     const auto duration{::verilator_utils::femtosecond_t{(current.a % 50u + 1u) * ctx.precision_fs}};
                     try
@@ -999,9 +999,10 @@ namespace
                         co_await ::verilator_utils::max_eval_time(duration);
                         ::fuzz::fail("max_eval_time did not time out"sv);
                     }
-                    catch(const ::verilator_utils::eval_timeout_exception& error)
+                    catch(const ::verilator_utils::assertion_error& error)
                     {
-                        ::fuzz::check(::std::string_view{error.what()} == "仿真超时退出"sv);
+                        ::inspect_assertion_error(error);
+                        ::fuzz::check(error.message().contains("已达到最大仿真时间"sv));
                         ++*ctx.timeouts;
                     }
                     ::check_time(ctx);
@@ -1412,12 +1413,6 @@ namespace
             // 根协程抛出的非取消异常：检查协程异常的报告与原始异常访问路径
             ::check_coroutine_exception(error, ctx.expect_exception_stacktrace);
             ++coroutine_errors;
-            scheduler.finish();
-        }
-        catch(const ::verilator_utils::eval_timeout_exception&)
-        {
-            // 仿真超时异常按原样传播：超时任务已结束仿真
-            ++timeouts;
             scheduler.finish();
         }
         catch(const ::std::runtime_error& error)
