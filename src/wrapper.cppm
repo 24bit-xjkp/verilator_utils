@@ -4,7 +4,11 @@ import :utils;
 namespace
 {
     using namespace ::std::string_view_literals;
-}
+
+    template <typename ref_t, typename type>
+        requires (!::std::is_const_v<type>)
+    using deduce_const_t = ::std::conditional_t<::std::is_const_v<::std::remove_reference_t<ref_t>>, const type, type>;
+}  // namespace
 
 export namespace verilator_utils
 {
@@ -860,8 +864,9 @@ export namespace verilator_utils
          * @return 格式包装器对象
          */
         template <::verilator_utils::same_as_any<::std::uint64_t, bool> underlying_type = ::std::uint64_t>
-        [[nodiscard]] ::verilator_utils::format_wrapper<underlying_type> dump() const
-        { return ::verilator_utils::format_wrapper{static_cast<underlying_type>(*this), width(), format()}; }
+        [[nodiscard]] auto dump(this auto&& self)
+            -> ::deduce_const_t<decltype(self), ::verilator_utils::format_wrapper<underlying_type>>
+        { return ::verilator_utils::format_wrapper{static_cast<underlying_type>(self), self.dump_format()}; }
 
         /**
          * @brief 打包当前位切片的格式
@@ -998,10 +1003,11 @@ export namespace verilator_utils
          * @param index 索引值
          * @return bit_slice 对应位的包装对象
          */
-        bit_slice<type> operator[] (::std::size_t index) const
+        auto operator[] (this auto&& self, ::std::size_t index)
+            -> ::deduce_const_t<decltype(self), ::verilator_utils::bit_slice<type>>
         {
-            ::verilator_utils::check{}(index <= width() - 1, "位索引{}超出切片宽度{}"sv, index, width());
-            return bit_slice<type>{data, index + right_bound};
+            ::verilator_utils::check{}(index <= self.width() - 1, "位索引{}超出切片宽度{}"sv, index, self.width());
+            return ::verilator_utils::bit_slice{self.data, index + self.right_bound};
         }
 
         /**
@@ -1013,31 +1019,35 @@ export namespace verilator_utils
          * @param format 数据格式，为std::monostate表示使用当前对象的数据格式
          * @return 向量切片的包装对象
          */
-        vector_slice
-            operator[] (::std::size_t left_bound_index,
-                        ::std::size_t right_bound_index,
-                        const ::verilator_utils::data_format::format& format = ::verilator_utils::data_format::format{}) const
+        auto operator[] (this auto&& self,
+                         ::std::size_t left_bound_index,
+                         ::std::size_t right_bound_index,
+                         const ::verilator_utils::data_format::format& format = ::verilator_utils::data_format::format{})
+            -> ::deduce_const_t<decltype(self), vector_slice>
         {
             ::verilator_utils::check{}(left_bound_index >= right_bound_index,
                                        "切片上界{}不能小于下界{}"sv,
                                        left_bound_index,
                                        right_bound_index);
-            ::verilator_utils::check{}(right_bound_index <= left_bound,
+            ::verilator_utils::check{}(right_bound_index <= self.left_bound,
                                        "切片下界{}超出切片上界{}"sv,
                                        right_bound_index,
-                                       left_bound);
-            ::verilator_utils::check{}(left_bound_index <= width() - 1, "切片上界{}超出切片宽度{}"sv, left_bound_index, width());
-            if(!::verilator_utils::detail::is_variable_width_format(data_format) &&
-               left_bound_index - right_bound_index + 1 != width())
+                                       self.left_bound);
+            ::verilator_utils::check{}(left_bound_index <= self.width() - 1,
+                                       "切片上界{}超出切片宽度{}"sv,
+                                       left_bound_index,
+                                       self.width());
+            if(!::verilator_utils::detail::is_variable_width_format(self.data_format) &&
+               left_bound_index - right_bound_index + 1 != self.width())
             {
                 ::verilator_utils::check{}(!::std::holds_alternative<::std::monostate>(format),
                                            "当前对象的数据格式是固定宽度的，必须传入新的格式才能创建不同宽度的切片"sv);
             }
             return vector_slice{
-                data,
-                left_bound_index + right_bound,
-                right_bound_index + right_bound,
-                ::std::holds_alternative<::std::monostate>(format) ? data_format : format,
+                self.data,
+                left_bound_index + self.right_bound,
+                right_bound_index + self.right_bound,
+                ::std::holds_alternative<::std::monostate>(format) ? self.data_format : format,
             };
         }
 
@@ -1357,10 +1367,11 @@ export namespace verilator_utils
          * @param format 数据类型
          * @return 新切片对象
          */
-        [[nodiscard]] vector_slice convert(::verilator_utils::data_format::format format) const
+        [[nodiscard]] auto convert(this auto&& self, ::verilator_utils::data_format::format format)
+            -> ::deduce_const_t<decltype(self), vector_slice>
         {
-            ::verilator_utils::data_format::check_format(data_format, width());
-            return vector_slice{data, left_bound, right_bound, format};
+            ::verilator_utils::data_format::check_format(self.data_format, self.width());
+            return vector_slice{self.data, self.left_bound, self.right_bound, format};
         }
 
         /**
@@ -1510,18 +1521,19 @@ export namespace verilator_utils
         template <::verilator_utils::is_format_wrapper_data_type underlying_type =
                       ::std::conditional_t<is_vl_wide, value_type, ::std::uint64_t>>
             requires (!::verilator_utils::is_vl_wide<underlying_type> || ::std::same_as<underlying_type, value_type>)
-        [[nodiscard]] ::verilator_utils::format_wrapper<underlying_type> dump() const
+        [[nodiscard]] auto dump(this auto&& self)
+            -> ::deduce_const_t<decltype(self), ::verilator_utils::format_wrapper<underlying_type>>
         {
             if constexpr(::verilator_utils::is_vl_wide<underlying_type>)
             {
-                return ::verilator_utils::format_wrapper{static_cast<value_type>(*this), width(), format()};
+                return ::verilator_utils::format_wrapper{static_cast<value_type>(self), self.dump_format()};
             }
             else
             {
-                auto underlying_value{to_underlying()};
+                auto underlying_value{self.to_underlying()};
                 auto* ptr{::std::get_if<underlying_type>(&underlying_value)};
                 ::verilator_utils::check{}(ptr != nullptr, "当前切片对象绑定的格式与设定的underlying_type不兼容"sv);
-                return ::verilator_utils::format_wrapper{*ptr, width(), format()};
+                return ::verilator_utils::format_wrapper{*ptr, self.dump_format()};
             }
         }
 
@@ -1680,7 +1692,7 @@ export namespace verilator_utils
          * @param index 元素索引
          * @return 元素引用
          */
-        actual_value_type& operator[] (::std::size_t index) noexcept { return data[index]; }
+        auto&& operator[] (this auto&& self, ::std::size_t index) noexcept { return self.data[index]; }
 
         /**
          * @brief 转化为视图
