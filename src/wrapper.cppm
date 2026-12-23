@@ -802,7 +802,7 @@ export namespace verilator_utils
          *
          * @return std::size_t 位宽
          */
-        [[nodiscard]] constexpr ::std::size_t width() const noexcept { return 1; }
+        [[nodiscard]] constexpr static ::std::size_t width() noexcept { return 1; }
 
         /**
          * @brief 获取数据类型
@@ -982,14 +982,14 @@ export namespace verilator_utils
          *
          * @return 位宽
          */
-        [[nodiscard]] constexpr ::std::size_t width() const noexcept { return left_bound - right_bound + 1; }
+        [[nodiscard]] ::std::size_t width() const noexcept { return left_bound - right_bound + 1; }
 
         /**
          * @brief 获取数据类型
          *
          * @return 数据类型
          */
-        [[nodiscard]] constexpr ::verilator_utils::data_format::format format() const noexcept { return data_format; }
+        [[nodiscard]] ::verilator_utils::data_format::format format() const noexcept { return data_format; }
 
         /**
          * @brief 下标运算符，用于访问向量切片的指定位
