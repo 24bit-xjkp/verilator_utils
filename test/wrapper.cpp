@@ -1683,4 +1683,148 @@ TEST_SUITE("verilator_utils/wrapper")
         CAPTURE(wrapped);
         CAPTURE(array);
     }
+
+    TEST_CASE("const qualified wrappers expose read only access")
+    {
+        using bit_t = ::verilator_utils::bit_slice<::CData>;
+        using vector_t = ::verilator_utils::vector_slice<::CData>;
+        using wide_vector_t = ::verilator_utils::vector_slice<::VlWide<2>>;
+        using wide_bit_t = ::verilator_utils::bit_slice<::VlWide<2>>;
+        using array_t = ::verilator_utils::unpacked_array<::CData, 3>;
+        using format_t = ::verilator_utils::format_wrapper<::std::uint64_t>;
+        using approx_t = ::verilator_utils::approx<::std::uint64_t>;
+
+        // const对象的返回值带有顶层const，直接访问纯右值也保持只读
+        static_assert(::std::same_as<decltype(::std::declval<const bit_t&>().dump()), const format_t>);
+        static_assert(::std::same_as<decltype(::std::declval<const vector_t&>().dump()), const format_t>);
+        static_assert(::std::same_as<decltype(::std::declval<const vector_t&>()[0zu]), const bit_t>);
+        static_assert(::std::same_as<decltype(::std::declval<const vector_t&>()[7zu, 0zu]), const vector_t>);
+        static_assert(::std::same_as<decltype(::std::declval<const vector_t&>().convert(::verilator_utils::data_format::hex)),
+                                     const vector_t>);
+        static_assert(::std::same_as<decltype(::std::declval<const wide_vector_t&>()[0zu]), const wide_bit_t>);
+
+        // 非const对象仍返回可写类型
+        static_assert(::std::same_as<decltype(::std::declval<bit_t&>().dump()), format_t>);
+        static_assert(::std::same_as<decltype(::std::declval<vector_t&>().dump()), format_t>);
+        static_assert(::std::same_as<decltype(::std::declval<vector_t&>()[0zu]), bit_t>);
+        static_assert(::std::same_as<decltype(::std::declval<vector_t&>()[7zu, 0zu]), vector_t>);
+        static_assert(
+            ::std::same_as<decltype(::std::declval<vector_t&>().convert(::verilator_utils::data_format::hex)), vector_t>);
+
+        // unpacked_array按引用传播const
+        static_assert(::std::same_as<decltype(::std::declval<const array_t&>()[0zu]), const vector_t&>);
+        static_assert(::std::same_as<decltype(::std::declval<const array_t&>().span()), ::std::span<const vector_t, 3>>);
+
+        static_assert(::std::is_convertible_v<const bit_t&, ::std::uint64_t>);
+        static_assert(::std::is_convertible_v<const vector_t&, ::std::uint64_t>);
+        static_assert(::std::formattable<const bit_t, char>);
+        static_assert(::std::formattable<const vector_t, char>);
+        static_assert(::std::formattable<const array_t, char>);
+        static_assert(::std::formattable<const format_t, char>);
+        static_assert(::std::formattable<const approx_t, char>);
+
+        ::CData bit_data{0b1010'1010u};
+        const bit_t bit{bit_data, 1, ::verilator_utils::data_format::bin};
+        CHECK_EQ(static_cast<::std::uint64_t>(bit), 1u);
+        CHECK_EQ(bit.to_string(), "0b1"sv);
+        CHECK_EQ(bit.dump().value(), 1u);
+        CHECK_EQ(bit.dump_format().first, 1u);
+
+        ::CData vector_data{0x5au};
+        const vector_t vector{vector_data, 8, ::verilator_utils::data_format::hex};
+        CHECK_EQ(static_cast<::std::uint64_t>(vector), 0x5au);
+        CHECK_EQ(vector.to_string(), "0x5a"sv);
+        CHECK_EQ(static_cast<::std::uint64_t>(vector[1zu]), 1u);
+        CHECK_EQ(vector[3zu, 0zu].to_string(), "0xa"sv);
+        CHECK_EQ(vector.convert(::verilator_utils::data_format::dec_unsigned).to_string(), "90"sv);
+        CHECK_EQ(vector.dump().value(), 0x5au);
+
+        ::VlWide<2> wide_data{0x89ab'cdefu, 0x0000'0123u};
+        const wide_vector_t wide{wide_data, 47, 0};
+        CHECK_EQ(static_cast<::std::uint64_t>(wide[0zu]), 1u);
+        CHECK_EQ(wide[7zu, 0zu].to_underlying<::std::uint64_t>(), 0xefu);
+
+        ::VlUnpacked<::CData, 3> array_data{0x10u, 0x20u, 0x30u};
+        const array_t array{array_data, 8};
+        CHECK_EQ(array.width(), 8u);
+        CHECK_EQ(static_cast<::std::uint64_t>(array[0zu]), 0x10u);
+        CHECK_EQ(array[1zu].to_string(), "0x20"sv);
+        CHECK_EQ(static_cast<::std::uint64_t>(array[0zu][4zu]), 1u);
+        CHECK_EQ(array.to_string(), "[0x10, 0x20, 0x30]"sv);
+        const auto view{array.span()};
+        CHECK_EQ(view.size(), 3u);
+        CHECK_EQ(static_cast<::std::uint64_t>(view[2zu]), 0x30u);
+
+        const format_t wrapped{0x2au, 8, ::verilator_utils::data_format::bin};
+        CHECK_EQ(wrapped.value(), 0x2au);
+        CHECK_EQ(wrapped.to_verilator(), 0x2au);
+        CHECK_EQ(wrapped.to_string(), "0b00101010"sv);
+
+        const approx_t tolerance{4zu, 0.25};
+        CHECK_EQ(tolerance.atol(), 4zu);
+        CHECK_EQ(tolerance.rtol(), 0.25);
+        CHECK(tolerance(10zu) == 14zu);
+    }
+
+    TEST_CASE("const qualified wrappers reject writes at compile time")
+    {
+        using bit_t = ::verilator_utils::bit_slice<::CData>;
+        using vector_t = ::verilator_utils::vector_slice<::CData>;
+        using wide_vector_t = ::verilator_utils::vector_slice<::VlWide<2>>;
+        using array_t = ::verilator_utils::unpacked_array<::CData, 3>;
+        using format_t = ::verilator_utils::format_wrapper<::std::uint64_t>;
+        using bool_format_t = ::verilator_utils::format_wrapper<bool>;
+        using approx_t = ::verilator_utils::approx<::std::uint64_t>;
+
+        // const对象自身不可写入
+        static_assert(!::std::is_assignable_v<const bit_t&, ::std::uint64_t>);
+        static_assert(!::std::is_assignable_v<const bit_t&, bool_format_t>);
+        static_assert(!::std::is_assignable_v<const vector_t&, ::std::uint64_t>);
+        static_assert(!::std::is_assignable_v<const vector_t&, const vector_t&>);
+        static_assert(!::std::is_assignable_v<const vector_t&, format_t>);
+        static_assert(!::std::is_assignable_v<const array_t&, const array_t&>);
+        static_assert(!::std::is_assignable_v<const array_t&, ::std::span<::std::uint64_t, 3>>);
+        static_assert(!::std::is_assignable_v<const format_t&, ::std::uint64_t>);
+        static_assert(!::std::is_assignable_v<const format_t&, const format_t&>);
+        static_assert(!::std::is_assignable_v<const approx_t&, const approx_t&>);
+        static_assert(!::std::is_invocable_v<decltype(&approx_t::set_atol), const approx_t&, ::std::uint64_t>);
+        static_assert(!::std::is_invocable_v<decltype(&approx_t::set_rtol), const approx_t&, double>);
+
+        // const对象返回的纯右值带顶层const，直接写入失败
+        static_assert(!::std::is_assignable_v<decltype(::std::declval<const vector_t&>()[0zu]), ::std::uint64_t>);
+        static_assert(!::std::is_assignable_v<decltype(::std::declval<const vector_t&>()[0zu]), bool_format_t>);
+        static_assert(!::std::is_assignable_v<decltype(::std::declval<const vector_t&>()[7zu, 0zu]), ::std::uint64_t>);
+        static_assert(
+            !::std::is_assignable_v<decltype(::std::declval<const vector_t&>().convert(::verilator_utils::data_format::hex)),
+                                    ::std::uint64_t>);
+        static_assert(!::std::is_assignable_v<decltype(::std::declval<const bit_t&>().dump()), ::std::uint64_t>);
+        static_assert(!::std::is_assignable_v<decltype(::std::declval<const vector_t&>().dump()), ::std::uint64_t>);
+        static_assert(!::std::is_assignable_v<decltype(::std::declval<const wide_vector_t&>()[0zu]), ::std::uint64_t>);
+
+        // const unpacked_array的元素、span和嵌套位索引不可写
+        static_assert(!::std::is_assignable_v<decltype(::std::declval<const array_t&>()[0zu]), ::std::uint64_t>);
+        static_assert(!::std::is_assignable_v<decltype(::std::declval<const array_t&>()[0zu][0zu]), ::std::uint64_t>);
+        static_assert(!::std::is_assignable_v<decltype(::std::declval<const array_t&>().span()[0zu]), ::std::uint64_t>);
+        static_assert(!::std::is_assignable_v<decltype(::std::declval<const array_t&>().span()[0zu][0zu]), ::std::uint64_t>);
+
+        // auto复制纯右值会主动移除顶层const，const auto保持只读
+        using indexed_bit_t = ::std::remove_const_t<decltype(::std::declval<const vector_t&>()[0zu])>;
+        using indexed_vector_t = ::std::remove_const_t<decltype(::std::declval<const vector_t&>()[7zu, 0zu])>;
+        static_assert(::std::same_as<indexed_bit_t, bit_t>);
+        static_assert(::std::same_as<indexed_vector_t, vector_t>);
+        static_assert(::std::is_assignable_v<indexed_bit_t&, ::std::uint64_t>);
+        static_assert(::std::is_assignable_v<indexed_vector_t&, ::std::uint64_t>);
+
+        // 可写对象返回非const值，写入可行
+        static_assert(::std::is_assignable_v<bit_t&, ::std::uint64_t>);
+        static_assert(::std::is_assignable_v<vector_t&, const vector_t&>);
+        static_assert(::std::is_assignable_v<array_t&, const array_t&>);
+        static_assert(::std::is_assignable_v<format_t&, ::std::uint64_t>);
+        static_assert(::std::is_assignable_v<decltype(::std::declval<vector_t&>()[0zu]), ::std::uint64_t>);
+        static_assert(::std::is_assignable_v<decltype(::std::declval<vector_t&>()[7zu, 0zu]), ::std::uint64_t>);
+        static_assert(::std::is_assignable_v<decltype(::std::declval<vector_t&>().convert(::verilator_utils::data_format::hex)),
+                                             ::std::uint64_t>);
+        static_assert(::std::is_assignable_v<decltype(::std::declval<bit_t&>().dump()), ::std::uint64_t>);
+        static_assert(::std::is_assignable_v<decltype(::std::declval<vector_t&>().dump()), ::std::uint64_t>);
+    }
 }
