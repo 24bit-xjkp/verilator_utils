@@ -135,6 +135,26 @@ namespace
     template <unsigned model_threads>
     using threads_probe_context = ::verilator_utils::dut_context<threads_probe_dut<model_threads>, void>;
 
+    /**
+     * @brief 记录构造时传入的顶层模块名称的桩DUT
+     *
+     * Verilator生成的模型在构造时接收顶层模块名称并拷贝保存，
+     * 因此这里记录构造时的名称，以校验dut_context传入顶层模块名称的时机与取值
+     */
+    struct top_module_name_probe_dut : ::fake_dut
+    {
+        ::std::string observed_top_module_name;
+
+        explicit top_module_name_probe_dut(::VerilatedContext* context, const char* top_module_name) :
+            ::fake_dut{*context}, observed_top_module_name{top_module_name}
+        { context->addModel(this); }
+
+        void final() {}
+    };
+
+    /// 记录构造时传入的顶层模块名称的DUT上下文类型
+    using top_module_name_probe_context = ::verilator_utils::dut_context<top_module_name_probe_dut, void>;
+
     /// 速度字符串中单位后缀相对秒的十进制指数
     constexpr ::std::array speed_unit_table{
         ::std::tuple{"s"sv,  0  },
@@ -962,6 +982,41 @@ TEST_SUITE("verilator_utils/context")
         CHECK_EQ(ctx.context().threads(), 2u);
         CHECK_EQ(ctx.context().threadsInModels(), 2u);
         CHECK_EQ(ctx.dut().observed_threads, 2u);
+    }
+
+    // --- 顶层模块名称 (top_module_name) ---
+
+    TEST_CASE("top module name option defaults to empty")
+    { CHECK(::verilator_utils::dut_context_option{}.top_module_name.empty()); }
+
+    TEST_CASE("top module name defaults to the current test suite name")
+    {
+        const top_module_name_probe_context ctx{
+            {.argc = 0, .argv = nullptr}
+        };
+
+        CHECK_EQ(::std::string_view{ctx.dut().observed_top_module_name}, "verilator_utils/context"sv);
+    }
+
+    TEST_CASE("top module name option overrides the test suite name")
+    {
+        const top_module_name_probe_context ctx{
+            {.top_module_name = "custom_top"sv, .argc = 0, .argv = nullptr}
+        };
+
+        CHECK_EQ(::std::string_view{ctx.dut().observed_top_module_name}, "custom_top"sv);
+    }
+
+    TEST_CASE("top module name option need not be null terminated")
+    {
+        constexpr static ::std::string_view source{"prefix_custom_top_suffix"sv};
+        const auto top_module_name{source.substr(7, 10)};
+
+        const top_module_name_probe_context ctx{
+            {.top_module_name = top_module_name, .argc = 0, .argv = nullptr}
+        };
+
+        CHECK_EQ(::std::string_view{ctx.dut().observed_top_module_name}, "custom_top"sv);
     }
 
     // --- Verilator模型内部错误处理 ---
