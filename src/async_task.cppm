@@ -12,7 +12,8 @@ export namespace verilator_utils
     /**
      * @brief 异步任务类型
      * 由于可能托管给调度器，因此只支持无返回值的任务
-     * @note co_await后会释放协程帧以实现积极的内存回收
+     * @note 协程帧由async_task对象持有，在对象析构或detach时释放或交由调度器回收；
+     *       co_await只借用协程句柄，不转移所有权
      */
     struct async_task
     {
@@ -157,74 +158,10 @@ export namespace verilator_utils
 
     private:
         /**
-         * @brief 实现异步子任务的可等待体，借用async_task的subhandle
+         * @brief 实现异步子任务的可等待体
          *
          */
-        struct async_task_borrowing_awaiter : ::verilator_utils::detail::with_promise_awaiter
-        {
-            /// 指向子任务协程柄的指针，等待期间async_task对象必须保持存活且不被移动
-            handle_t* subhandle;
-            /// 父任务的承诺指针
-            ::verilator_utils::detail::promise_base* promise{};
-
-            void set_promise_impl(::verilator_utils::detail::promise_base& promise) { this->promise = &promise; }
-
-            /**
-             * @brief 判断是否立即完成
-             *
-             * @return 子任务已执行完则立即完成
-             */
-            [[nodiscard]] bool await_ready() const { return subhandle->done(); }
-
-            /**
-             * @brief 向调度器事件队列中注册等待事件，然后挂起协程
-             *
-             * @param handle 当前任务的协程柄
-             * @note 等待关系不成立时无法确定子协程应托管给哪个调度器，且任务对象仍持有子协程句柄，
-             * 无法通过异常处理重新控制子协程，因此以不可恢复断言终止程序
-             */
-            void await_suspend(handle_t handle) const
-            {
-                auto&& promise{subhandle->promise()};
-                promise.is_async = false;
-                ::verilator_utils::check{}(::std::nothrow,
-                                           promise.parent == handle,
-                                           "等待该异步任务的协程({})与创建任务的协程({})不同",
-                                           handle.address(),
-                                           promise.parent.handle.address());
-            }
-
-            /**
-             * @brief 恢复等待任务的执行
-             *
-             * @note 异步任务下，父子任务同时存在于调度队列中，不能在子任务完成前恢复父任务
-             * @throws 若子任务抛出异常则重新抛出异常
-             */
-            void await_resume() const { ::verilator_utils::detail::check_before_parent_resume(promise, *subhandle); }
-
-            explicit async_task_borrowing_awaiter(handle_t& subhandle) noexcept : subhandle{&subhandle} {}
-
-            async_task_borrowing_awaiter(const async_task_borrowing_awaiter&) = delete;
-            async_task_borrowing_awaiter& operator= (const async_task_borrowing_awaiter&) = delete;
-            async_task_borrowing_awaiter& operator= (async_task_borrowing_awaiter&&) = delete;
-
-            async_task_borrowing_awaiter(async_task_borrowing_awaiter&& other) noexcept :
-                subhandle{::std::exchange(other.subhandle, nullptr)}, promise{other.promise}
-            {
-            }
-
-            ~async_task_borrowing_awaiter() noexcept
-            {
-                // 等待关系在await_suspend处已断言成立，恢复父协程时子协程必然已执行完毕
-                if(subhandle != nullptr) { ::std::exchange(*subhandle, nullptr).destroy(); }
-            }
-        };
-
-        /**
-         * @brief 实现异步子任务的可等待体，将subhandle的所有权从async_task转移给可等待体
-         *
-         */
-        struct async_task_owning_awaiter : ::verilator_utils::detail::with_promise_awaiter
+        struct async_task_awaiter : ::verilator_utils::detail::with_promise_awaiter
         {
             /// 子任务的协程柄
             handle_t subhandle;
@@ -266,22 +203,7 @@ export namespace verilator_utils
              */
             void await_resume() const { ::verilator_utils::detail::check_before_parent_resume(promise, subhandle); }
 
-            async_task_owning_awaiter(const async_task_owning_awaiter&) = delete;
-            async_task_owning_awaiter& operator= (const async_task_owning_awaiter&) = delete;
-            async_task_owning_awaiter& operator= (async_task_owning_awaiter&&) = delete;
-
-            explicit async_task_owning_awaiter(handle_t subhandle) noexcept : subhandle{subhandle} {}
-
-            async_task_owning_awaiter(async_task_owning_awaiter&& other) noexcept :
-                subhandle{::std::exchange(other.subhandle, nullptr)}, promise{other.promise}
-            {
-            }
-
-            ~async_task_owning_awaiter() noexcept
-            {
-                // 等待关系在await_suspend处已断言成立，恢复父协程时子协程必然已执行完毕
-                if(subhandle != nullptr) { subhandle.destroy(); }
-            }
+            explicit async_task_awaiter(handle_t subhandle) noexcept : subhandle{subhandle} {}
         };
 
         /// 子任务的协程柄
@@ -289,21 +211,16 @@ export namespace verilator_utils
 
     public:
         /**
-         * @brief 基于借用语义的等待器，等待期间可通过async_task对象控制子任务
+         * @brief 获取异步子任务的视图可等待体
          *
-         * @note async_task对象在等待期间不能移动或析构
+         * @note 等待器只借用协程句柄，不接管协程帧；等待期间async_task对象必须保持存活且仍持有该句柄
+         * @note 若在等待期间析构或detach该对象，子协程会被分离，正在等待的协程不会被恢复
          * @return 可等待体
          */
-        async_task_borrowing_awaiter borrowing_await()
+        async_task_awaiter operator co_await()
         {
             ::verilator_utils::check{}(joinable(), "异步任务未绑定协程，不能等待"sv);
-            return async_task_borrowing_awaiter{handle_};
-        }
-
-        async_task_owning_awaiter operator co_await()
-        {
-            ::verilator_utils::check{}(joinable(), "异步任务未绑定协程，不能等待"sv);
-            return async_task_owning_awaiter{::std::exchange(handle_, nullptr)};
+            return async_task_awaiter{handle_};
         }
     };
 
@@ -383,7 +300,7 @@ export namespace verilator_utils
             {
                 try
                 {
-                    co_await subtask.borrowing_await();
+                    co_await subtask;
                 }
                 catch(...)
                 {
