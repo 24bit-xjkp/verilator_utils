@@ -176,8 +176,9 @@ namespace
     task<void> do_verify(port_t& port)
     {
         reference_module ref{port};
-        co_await add_task(ref.eval());
         auto pool{co_await spawn_pool()};
+        pool.add_task(ref.eval());
+        co_await pool.join_none();
         pool.add_task(do_write(port, ref));
         pool.add_task(do_read(port, ref));
         co_await pool.join_all();
@@ -199,8 +200,9 @@ namespace
         const auto seed{ctx.seed()};
         std::mt19937_64 engin{seed};
         reference_module ref{port};
-        co_await add_task(ref.eval());
         auto pool{co_await spawn_pool()};
+        pool.add_task(ref.eval());
+        co_await pool.join_none();
         constexpr auto iters{port_t::depth * 500zu};
         auto i{0zu};
 

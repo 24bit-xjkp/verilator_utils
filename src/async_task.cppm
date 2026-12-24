@@ -543,17 +543,14 @@ namespace verilator_utils::detail
         { return ::verilator_utils::async_task{pair, ::std::move(task)}; }
     };
 
-    struct add_task_awaiter : ::verilator_utils::detail::no_suspend_awaiter
-    {
-        /// 同步任务
-        ::verilator_utils::task<void> task;
-        /// 调度器指针
-        ::verilator_utils::eval_scheduler* scheduler{};
-
-        void set_promise_impl(::verilator_utils::detail::promise_base& promise) { scheduler = promise.check_scheduler(); }
-
-        void await_resume() { scheduler->add_task(::std::move(task)); }
-    };
+    /**
+     * @brief 将同步任务转为异步任务
+     *
+     * @param task 同步任务
+     * @return 可等待体
+     */
+    export [[nodiscard]] ::verilator_utils::detail::to_async_awaiter to_async(::verilator_utils::task<void> task)
+    { return ::verilator_utils::detail::to_async_awaiter{.task = ::std::move(task)}; }
 }  // namespace verilator_utils::detail
 
 export namespace verilator_utils
@@ -571,22 +568,4 @@ export namespace verilator_utils
      */
     [[nodiscard]] ::verilator_utils::detail::spawn_pool_awaiter spawn_pool() noexcept
     { return ::verilator_utils::detail::spawn_pool_awaiter{}; }
-
-    /**
-     * @brief 将同步任务转为异步任务
-     *
-     * @param task 同步任务
-     * @return 可等待体
-     */
-    [[nodiscard]] ::verilator_utils::detail::to_async_awaiter to_async(::verilator_utils::task<void> task)
-    { return ::verilator_utils::detail::to_async_awaiter{.task = ::std::move(task)}; }
-
-    /**
-     * @brief 向调度器中添加一个任务
-     *
-     * @param task 同步任务
-     * @return 可等待体
-     */
-    [[nodiscard]] ::verilator_utils::detail::add_task_awaiter add_task(::verilator_utils::task<void> task)
-    { return ::verilator_utils::detail::add_task_awaiter{.task = ::std::move(task)}; }
 }  // namespace verilator_utils

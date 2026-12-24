@@ -141,7 +141,7 @@ TEST_SUITE("verilator_utils/async_task")
         // 父协程不捕获异步子任务的异常，异常应沿调用链向上传播
         const auto parent{
             [&] -> ::verilator_utils::task<void> {
-                auto child{co_await ::verilator_utils::to_async(child_lambda())};
+                auto child{co_await ::verilator_utils::detail::to_async(child_lambda())};
                 child_handle = child.handle();
                 co_await child;
             },
@@ -181,7 +181,7 @@ TEST_SUITE("verilator_utils/async_task")
 
         const auto parent{
             [&] -> ::verilator_utils::task<void> {
-                auto child{co_await ::verilator_utils::to_async(child_lambda())};
+                auto child{co_await ::verilator_utils::detail::to_async(child_lambda())};
                 CHECK(child.joinable());
                 CHECK(static_cast<bool>(child));
                 CHECK_FALSE(child.done());
@@ -223,7 +223,8 @@ TEST_SUITE("verilator_utils/async_task")
 
         const auto parent{
             [&] -> ::verilator_utils::task<void> {
-                auto child_task{co_await ::verilator_utils::to_async(child_lambda(::parameter_lifetime_probe{&destroyed}))};
+                auto child_task{
+                    co_await ::verilator_utils::detail::to_async(child_lambda(::parameter_lifetime_probe{&destroyed}))};
                 auto owner{::std::make_unique<::verilator_utils::async_task>(::std::move(child_task))};
                 co_await *owner;
                 CHECK(owner->joinable());
@@ -267,7 +268,7 @@ TEST_SUITE("verilator_utils/async_task")
 
         const auto parent{
             [&] -> ::verilator_utils::task<void> {
-                auto async_child{co_await ::verilator_utils::to_async(child(::parameter_lifetime_probe{&destroyed}))};
+                auto async_child{co_await ::verilator_utils::detail::to_async(child(::parameter_lifetime_probe{&destroyed}))};
                 external_task = ::std::addressof(async_child);
                 try
                 {
@@ -313,7 +314,7 @@ TEST_SUITE("verilator_utils/async_task")
 
         const auto parent{
             [&] -> ::verilator_utils::task<void> {
-                auto child{co_await ::verilator_utils::to_async(child_lambda())};
+                auto child{co_await ::verilator_utils::detail::to_async(child_lambda())};
                 auto owner{::std::move(child)};
                 CHECK(owner.joinable());
                 // 移动后源对象不再绑定协程，需要协程的访问器都触发断言而不是解引用空句柄
@@ -410,7 +411,7 @@ TEST_SUITE("verilator_utils/async_task")
 
         const auto parent{
             [&] -> ::verilator_utils::task<void> {
-                auto child{co_await ::verilator_utils::to_async(child_lambda())};
+                auto child{co_await ::verilator_utils::detail::to_async(child_lambda())};
                 // 异步任务创建后立即进入调度器就绪队列，此时处于从未执行的initial_suspend状态
                 CHECK(child.cancel_possible());
                 CHECK_FALSE(child.cancel_requested());
@@ -462,7 +463,7 @@ TEST_SUITE("verilator_utils/async_task")
 
         const auto parent{
             [&] -> ::verilator_utils::task<void> {
-                auto child{co_await ::verilator_utils::to_async(child_lambda())};
+                auto child{co_await ::verilator_utils::detail::to_async(child_lambda())};
                 CHECK(child.cancel_possible());
                 CHECK_FALSE(child.cancel_requested());
 
@@ -525,7 +526,7 @@ TEST_SUITE("verilator_utils/async_task")
         // 父任务不捕获异步子任务的取消异常，异常应沿调用链向上传播
         const auto parent{
             [&] -> ::verilator_utils::task<void> {
-                auto child{co_await ::verilator_utils::to_async(child_lambda())};
+                auto child{co_await ::verilator_utils::detail::to_async(child_lambda())};
                 co_await child;
             },
         };
@@ -628,8 +629,8 @@ TEST_SUITE("verilator_utils/async_task")
             // 异步任务必须在协程上下文中创建：父协程结束后async_task对象析构，
             // 挂起在调度器外的异步子协程被分离并托管给调度器，由调度器兜底回收
             const auto parent_lambda{[&] -> ::verilator_utils::task<void> {
-                [[maybe_unused]] const auto first{co_await ::verilator_utils::to_async(make_waiter())};
-                [[maybe_unused]] const auto second{co_await ::verilator_utils::to_async(make_waiter())};
+                [[maybe_unused]] const auto first{co_await ::verilator_utils::detail::to_async(make_waiter())};
+                [[maybe_unused]] const auto second{co_await ::verilator_utils::detail::to_async(make_waiter())};
                 // 先让两个异步子协程挂起到event上，再结束父协程
                 co_await ::verilator_utils::wait_time(1_ps);
             }};
@@ -657,7 +658,7 @@ TEST_SUITE("verilator_utils/async_task")
         ::std::uint32_t recorded_line{};
         const auto parent{
             [&] -> ::verilator_utils::task<void> {
-                auto async_child{co_await ::verilator_utils::to_async(child_lambda())};
+                auto async_child{co_await ::verilator_utils::detail::to_async(child_lambda())};
                 recorded_line = ::std::source_location::current().line();
                 co_await async_child;
             },
@@ -1268,7 +1269,7 @@ TEST_SUITE("verilator_utils/async_task")
         CHECK_EQ(destroyed, 10zu);
     }
 
-    TEST_CASE("co_await add_task schedules another root task in the same evaluation round")
+    TEST_CASE("spawn_pool join_none schedules children in the same evaluation round and stays reusable")
     {
         ::scheduler_fixture fixture{};
         auto scheduler{fixture.make_scheduler()};
@@ -1283,18 +1284,25 @@ TEST_SUITE("verilator_utils/async_task")
         const auto parent_lambda{
             [&] -> ::verilator_utils::task<void> {
                 order.emplace_back("parent"sv);
-                co_await ::verilator_utils::add_task(child_lambda());
+                auto pool{co_await ::verilator_utils::spawn_pool()};
+                pool.add_task(child_lambda());
+                co_await pool.join_none();
+                // join_none不挂起父协程：托管后任务池清空，子任务在同一轮就绪队列中执行
+                CHECK(pool.empty());
+                CHECK_FALSE(pool.joinable());
+                pool.add_task(child_lambda());
                 order.emplace_back("parent-finished"sv);
+                co_await pool.join_all();
             },
         };
 
         scheduler.add_task(parent_lambda());
         scheduler.loop_until_finish();
 
-        // add_task不挂起父协程：父协程先执行完，新加入的任务在同一轮评估中被执行
         CHECK_EQ(order,
                  (::std::vector<::std::string>{::std::string{"parent"sv},
                                                ::std::string{"parent-finished"sv},
+                                               ::std::string{"child"sv},
                                                ::std::string{"child"sv}}));
     }
 }

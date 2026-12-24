@@ -28,8 +28,6 @@ namespace
         spawn_join_none,
         /// 异步子任务，可能被取消
         async_subtask,
-        /// 直接向调度器添加任务
-        add_task,
         /// 获取信号量
         semaphore_get,
         /// 释放信号量
@@ -736,7 +734,7 @@ namespace
                 case op_t::async_subtask:  // 异步子任务，可能被取消
                 {
                     if(depth >= ::max_depth) { break; }
-                    auto child{co_await ::verilator_utils::to_async(
+                    auto child{co_await ::verilator_utils::detail::to_async(
                         ::run_ops(prog, prog.subtasks[current.a % prog.subtasks.size()], ctx, depth + 1))};
                     ::fuzz::check(static_cast<bool>(child));
                     ::fuzz::check(!child.done());
@@ -779,11 +777,6 @@ namespace
                     }
                     break;
                 }
-                case op_t::add_task:  // 直接向调度器添加任务
-                    if(depth >= ::max_depth) { break; }
-                    co_await ::verilator_utils::add_task(
-                        ::run_ops(prog, prog.subtasks[(current.a + 5u) % prog.subtasks.size()], ctx, depth + 1));
-                    break;
                 case op_t::semaphore_get:  // 获取信号量
                     co_await (*ctx.semaphores)[current.a % ctx.semaphores->size()].get(current.a % 3u + 1u);
                     break;
@@ -1107,9 +1100,9 @@ namespace
                                 case misc_op_t::coroutine_pair:
                                 {
                                     if(depth >= ::max_depth) { break; }
-                                    auto left{co_await ::verilator_utils::to_async(
+                                    auto left{co_await ::verilator_utils::detail::to_async(
                                         ::run_ops(prog, prog.subtasks[current.a % prog.subtasks.size()], ctx, depth + 1))};
-                                    auto right{co_await ::verilator_utils::to_async(
+                                    auto right{co_await ::verilator_utils::detail::to_async(
                                         ::run_ops(prog, prog.subtasks[(current.a + 1u) % prog.subtasks.size()], ctx, depth + 1))};
                                     const ::verilator_utils::detail::coroutine_pair left_pair{left.handle()};
                                     const ::verilator_utils::detail::coroutine_pair right_pair{right.handle()};

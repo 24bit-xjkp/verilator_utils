@@ -856,7 +856,8 @@ TEST_SUITE("verilator_utils/task")
 
         const auto root{[&] -> ::verilator_utils::task<void> {
             // 异步任务必须在协程上下文中创建：父协程为当前协程
-            auto child{co_await ::verilator_utils::to_async(stacktrace_async_child(captured, async_child_handle, expected_line))};
+            auto child{co_await ::verilator_utils::detail::to_async(
+                stacktrace_async_child(captured, async_child_handle, expected_line))};
             co_await child;
         }};
         scheduler.add_task(root());
@@ -887,7 +888,7 @@ TEST_SUITE("verilator_utils/task")
         // 因此子协程保持异步协程的身份并可通过父协程回溯
         const auto root{[&] -> ::verilator_utils::task<void> {
             [[maybe_unused]] const auto child{
-                co_await ::verilator_utils::to_async(stacktrace_orphan_async(captured, expected_line))};
+                co_await ::verilator_utils::detail::to_async(stacktrace_orphan_async(captured, expected_line))};
             co_await ::verilator_utils::wait_time(2_ps);
         }};
         scheduler.add_task(root());

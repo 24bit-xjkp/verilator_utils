@@ -1383,7 +1383,7 @@ TEST_SUITE("verilator_utils/sync")
         };
         const auto parent_lambda{
             [&] -> ::verilator_utils::task<void> {
-                auto child{co_await ::verilator_utils::to_async(child_lambda())};
+                auto child{co_await ::verilator_utils::detail::to_async(child_lambda())};
                 // 让出执行权，使异步子任务挂起在信号量上
                 co_await ::verilator_utils::wait_time(1_ps);
                 REQUIRE_NE(child_promise, nullptr);
