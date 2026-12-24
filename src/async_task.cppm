@@ -327,29 +327,24 @@ export namespace verilator_utils
         public:
             explicit join_all_exception(exceptions_t exceptions) : ::std::exception{}, exceptions_{std::move(exceptions)}
             {
-                constexpr static auto message_transform{[](const ::std::exception_ptr& exception_ptr) static {
-                    try
-                    {
-                        ::std::rethrow_exception(exception_ptr);
-                    }
-                    catch(const ::std::exception& exception)
-                    {
-                        return ::std::string_view{exception.what()};
-                    }
-                    catch(...)
-                    {
-                        return "unknown"sv;
-                    }
-                }};
-                // 逐条拼接消息：使用std::format_to向字符串追加长消息会在libc++的
-                // 格式化缓冲区中触发硬化解言，因此这里不经过格式化器
-                for(auto [i, msg]: exceptions_ | ::std::views::transform(message_transform) | ::std::views::enumerate)
-                {
-                    message += ::std::to_string(i + 1);
-                    message += ": ";
-                    message += msg;
-                    message += '\n';
-                }
+                constexpr static auto message_transform{
+                    [](const ::std::tuple<::std::ptrdiff_t, ::std::exception_ptr&>& pair) static {
+                        const auto& [i, exception_ptr]{pair};
+                        try
+                        {
+                            ::std::rethrow_exception(exception_ptr);
+                        }
+                        catch(const ::std::exception& exception)
+                        {
+                            return ::std::format("{}: {}"sv, i + 1, exception.what());
+                        }
+                        catch(...)
+                        {
+                            return ::std::format("{}: unknown"sv, i + 1);
+                        }
+                    }};
+                message = exceptions_ | ::std::views::enumerate | ::std::views::transform(message_transform) |
+                          ::std::views::join_with('\n') | ::std::ranges::to<::std::string>();
             }
 
             [[nodiscard]] const char* what() const noexcept override { return message.c_str(); }

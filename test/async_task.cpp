@@ -921,8 +921,25 @@ TEST_SUITE("verilator_utils/async_task")
         CHECK_EQ(exception_count, 2u);
         CHECK_EQ(descriptions[0], ::doctest::Contains{"runtime_error: first failure"});
         CHECK_EQ(descriptions[1], ::doctest::Contains{"logic_error: second failure"});
-        // 收集的是原始异常，因此what()只按"序号: 消息"逐行列出所有异常
-        CHECK_EQ(message, "1: first failure\n2: second failure\n"sv);
+        // 收集的是原始异常，因此what()只按"序号: 消息"逐行列出所有异常，且不追加尾随换行符
+        CHECK_EQ(message, "1: first failure\n2: second failure"sv);
+    }
+
+    TEST_CASE("spawn_pool join_all_exception message joins entries without a trailing newline")
+    {
+        const auto exception{[] {
+            ::std::vector<::std::exception_ptr> exceptions;
+            exceptions.emplace_back(::std::make_exception_ptr(::std::runtime_error{"standard failure"}));
+            // NOLINTNEXTLINE(bugprone-std-exception-baseclass)
+            exceptions.emplace_back(::std::make_exception_ptr(::non_standard_error{}));
+            return ::verilator_utils::spawn_pool::join_all_exception{::std::move(exceptions)};
+        }()};
+        CHECK_EQ(::std::string_view{exception.what()}, "1: standard failure\n2: unknown"sv);
+        CHECK_EQ(exception.exceptions().size(), 2u);
+
+        const ::verilator_utils::spawn_pool::join_all_exception empty{::std::vector<::std::exception_ptr>{}};
+        CHECK_EQ(::std::string_view{empty.what()}, ""sv);
+        CHECK(empty.exceptions().empty());
     }
 
     TEST_CASE("spawn_pool join_all reports an exception message longer than the format buffer")
@@ -958,7 +975,7 @@ TEST_SUITE("verilator_utils/async_task")
         scheduler.add_task(parent());
         scheduler.loop_until_finish();
         CHECK(caught);
-        CHECK_EQ(message, ::std::format("1: {}\n"sv, failure));
+        CHECK_EQ(message, ::std::format("1: {}"sv, failure));
     }
 
     TEST_CASE("spawn_pool join_all exception is catchable as std::exception")
@@ -1006,7 +1023,7 @@ TEST_SUITE("verilator_utils/async_task")
         scheduler.loop_until_finish();
         CHECK(caught_as_join_all);
         CHECK_EQ(exception_count, 1u);
-        CHECK_EQ(message, "1: single failure\n"sv);
+        CHECK_EQ(message, "1: single failure"sv);
     }
 
     TEST_CASE("spawn_pool join_all describes non-standard exceptions as unknown")
@@ -1059,7 +1076,7 @@ TEST_SUITE("verilator_utils/async_task")
         CHECK(non_standard_rethrown);
         CHECK_EQ(exception_count, 1u);
         CHECK_EQ(descriptions[0], ::doctest::Contains{"non-standard"});
-        CHECK_EQ(message, "1: unknown\n"sv);
+        CHECK_EQ(message, "1: unknown"sv);
     }
 
     TEST_CASE("spawn_pool join_any removes the completed child regardless of position")
