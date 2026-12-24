@@ -593,6 +593,9 @@ namespace verilator_utils::detail
                                                   scheduler_t::eval_stage_enum eval_stage) :
             ::std::suspend_always{}, edge_detector{edge_detector}, edge_to_wait{edge_to_wait}, eval_stage{eval_stage}
         {
+            ::verilator_utils::check{}((eval_stage & scheduler_t::unwaitable_stage_mask) == 0,
+                                       "评估阶段{}不可等待"sv,
+                                       eval_stage);
         }
 
         /**
@@ -681,28 +684,27 @@ export namespace verilator_utils
      * @param clk 时钟信号切片
      * @param edge_to_wait 要等待到边沿个数
      * @param edge 时钟沿极性
-     * @param eval_stage 目标评估阶段
      * @return 同步任务
-     * @note 等待到edge_to_wait个给定时钟边沿后的给定评估阶段
+     * @note 等待到edge_to_wait个给定时钟边沿后的电路评估完成阶段
      * @note 默认为时钟上升沿且电路 **评估完成后 ** 进行验证
      */
     [[nodiscard]] ::verilator_utils::detail::wait_edge_and_eval_stage_awaiter
         wait_verify(const ::verilator_utils::bit_slice<::CData>& clk,
                     ::std::size_t edge_to_wait = 1,
-                    ::verilator_utils::edge_enum edge = ::verilator_utils::edge_enum::rising,
-                    ::verilator_utils::eval_scheduler::eval_stage_enum eval_stage =
-                        ::verilator_utils::eval_scheduler::eval_stage_enum::after_dut_eval)
+                    ::verilator_utils::edge_enum edge = ::verilator_utils::edge_enum::rising)
     {
         ::verilator_utils::check{}(edge != ::verilator_utils::edge_enum::both, "不支持等待双边沿"sv);
-        return ::verilator_utils::detail::wait_edge_and_eval_stage(clk, edge_to_wait, edge, eval_stage);
+        return ::verilator_utils::detail::wait_edge_and_eval_stage(
+            clk,
+            edge_to_wait,
+            edge,
+            ::verilator_utils::eval_scheduler::eval_stage_enum::after_dut_eval);
     }
 
-    ::verilator_utils::detail::wait_edge_and_eval_stage_awaiter
-        wait_verify(const ::verilator_utils::bit_slice<::CData>&& clk,
-                    ::std::size_t edge_to_wait = 1,
-                    ::verilator_utils::edge_enum edge = ::verilator_utils::edge_enum::rising,
-                    ::verilator_utils::eval_scheduler::eval_stage_enum eval_stage =
-                        ::verilator_utils::eval_scheduler::eval_stage_enum::after_dut_eval) = delete(EDGE_DETECTOR_DELETE_REASON);
+    ::verilator_utils::detail::wait_edge_and_eval_stage_awaiter wait_verify(
+        const ::verilator_utils::bit_slice<::CData>&& clk,
+        ::std::size_t edge_to_wait = 1,
+        ::verilator_utils::edge_enum edge = ::verilator_utils::edge_enum::rising) = delete(EDGE_DETECTOR_DELETE_REASON);
 
     /**
      * @brief 等待到激励时机
@@ -710,30 +712,26 @@ export namespace verilator_utils
      * @param clk 时钟信号切片
      * @param edge_to_wait 要等待到边沿个数
      * @param edge 时钟沿极性
-     * @param eval_stage 目标评估阶段，默认根据时钟沿极性选择目标阶段
      * @return 同步任务
-     * @note 等待到edge_to_wait个给定时钟边沿前的给定评估阶段
+     * @note 等待到edge_to_wait个给定时钟边沿前的评估阶段，具体阶段由时钟沿极性决定
      * @note 默认为时钟下降沿触发时在电路 ** 评估完成前 ** 进行激励，时钟上升沿触发时在电路 ** 评估完成后 ** 进行激励
      */
     [[nodiscard]] ::verilator_utils::detail::wait_edge_and_eval_stage_awaiter
         wait_stimulate(const ::verilator_utils::bit_slice<::CData>& clk,
                        ::std::size_t edge_to_wait = 1,
-                       ::verilator_utils::edge_enum edge = ::verilator_utils::edge_enum::falling,
-                       ::std::optional<::verilator_utils::eval_scheduler::eval_stage_enum> eval_stage = ::std::nullopt)
+                       ::verilator_utils::edge_enum edge = ::verilator_utils::edge_enum::falling)
     {
         ::verilator_utils::check{}(edge != ::verilator_utils::edge_enum::both, "不支持等待双边沿"sv);
-        const auto default_stage{edge == ::verilator_utils::edge_enum::rising
-                                     ? ::verilator_utils::eval_scheduler::eval_stage_enum::after_dut_eval
-                                     : ::verilator_utils::eval_scheduler::eval_stage_enum::before_dut_eval};
-        return ::verilator_utils::detail::wait_edge_and_eval_stage(clk, edge_to_wait, edge, eval_stage.value_or(default_stage));
+        const auto eval_stage{edge == ::verilator_utils::edge_enum::rising
+                                  ? ::verilator_utils::eval_scheduler::eval_stage_enum::after_dut_eval
+                                  : ::verilator_utils::eval_scheduler::eval_stage_enum::before_dut_eval};
+        return ::verilator_utils::detail::wait_edge_and_eval_stage(clk, edge_to_wait, edge, eval_stage);
     }
 
-    ::verilator_utils::detail::wait_edge_and_eval_stage_awaiter
-        wait_stimulate(const ::verilator_utils::bit_slice<::CData>&& clk,
-                       ::std::size_t edge_to_wait = 1,
-                       ::verilator_utils::edge_enum edge = ::verilator_utils::edge_enum::falling,
-                       ::std::optional<::verilator_utils::eval_scheduler::eval_stage_enum> eval_stage = ::std::nullopt) =
-            delete(EDGE_DETECTOR_DELETE_REASON);
+    ::verilator_utils::detail::wait_edge_and_eval_stage_awaiter wait_stimulate(
+        const ::verilator_utils::bit_slice<::CData>&& clk,
+        ::std::size_t edge_to_wait = 1,
+        ::verilator_utils::edge_enum edge = ::verilator_utils::edge_enum::falling) = delete(EDGE_DETECTOR_DELETE_REASON);
 
     /**
      * @brief 等待到验证时机并执行验证回调
@@ -742,20 +740,17 @@ export namespace verilator_utils
      * @param verify_callback 执行验证的回调函数
      * @param edge_to_wait 要等待到边沿个数
      * @param edge 边沿极性
-     * @param eval_stage 目标评估阶段
      * @return 同步任务
-     * @note 等待到edge_to_wait个给定边沿后的给定评估阶段
+     * @note 等待到edge_to_wait个给定边沿后的电路评估完成阶段
      * @note 默认为上升沿且电路 **评估完成后 ** 进行验证
      */
     [[nodiscard]] ::verilator_utils::task<void>
         verify_at(const ::verilator_utils::bit_slice<::CData>& env,
                   ::std::function<void()> verify_callback,
                   ::std::size_t edge_to_wait = 1,
-                  ::verilator_utils::edge_enum edge = ::verilator_utils::edge_enum::rising,
-                  ::verilator_utils::eval_scheduler::eval_stage_enum eval_stage =
-                      ::verilator_utils::eval_scheduler::eval_stage_enum::after_dut_eval)
+                  ::verilator_utils::edge_enum edge = ::verilator_utils::edge_enum::rising)
     {
-        co_await ::verilator_utils::wait_verify(env, edge_to_wait, edge, eval_stage);
+        co_await ::verilator_utils::wait_verify(env, edge_to_wait, edge);
         auto eval_time{co_await ::verilator_utils::time_in_string()};
         CAPTURE(eval_time);
         verify_callback();
@@ -765,9 +760,7 @@ export namespace verilator_utils
         verify_at(const ::verilator_utils::bit_slice<::CData>&& env,
                   ::std::function<void()> verify_callback,
                   ::std::size_t edge_to_wait = 1,
-                  ::verilator_utils::edge_enum edge = ::verilator_utils::edge_enum::rising,
-                  ::verilator_utils::eval_scheduler::eval_stage_enum eval_stage =
-                      ::verilator_utils::eval_scheduler::eval_stage_enum::after_dut_eval) = delete(EDGE_DETECTOR_DELETE_REASON);
+                  ::verilator_utils::edge_enum edge = ::verilator_utils::edge_enum::rising) = delete(EDGE_DETECTOR_DELETE_REASON);
 
     /**
      * @brief 等待到验证时机并执行验证回调
@@ -776,7 +769,6 @@ export namespace verilator_utils
      * @param event_callback 事件回调函数
      * @param verify_callback 执行验证的回调函数
      * @param edge 边沿极性
-     * @param eval_stage 目标评估阶段
      * @return 同步任务
      * @note 等待直到event_callback为true，至少等待一个时钟沿
      * @note 默认为上升沿且电路 **评估完成后 ** 进行验证
@@ -785,13 +777,11 @@ export namespace verilator_utils
         verify_at(const ::verilator_utils::bit_slice<::CData>& clk,
                   ::std::function<bool()> event_callback,
                   ::std::function<void()> verify_callback,
-                  ::verilator_utils::edge_enum edge = ::verilator_utils::edge_enum::rising,
-                  ::verilator_utils::eval_scheduler::eval_stage_enum eval_stage =
-                      ::verilator_utils::eval_scheduler::eval_stage_enum::after_dut_eval)
+                  ::verilator_utils::edge_enum edge = ::verilator_utils::edge_enum::rising)
     {
         // 总是等待1周期，避免event为电平信号时，多个verify_at调用在同一时钟周期触发
-        co_await ::verilator_utils::wait_verify(clk, 1, edge, eval_stage);
-        while(!event_callback()) { co_await ::verilator_utils::wait_verify(clk, 1, edge, eval_stage); }
+        co_await ::verilator_utils::wait_verify(clk, 1, edge);
+        while(!event_callback()) { co_await ::verilator_utils::wait_verify(clk, 1, edge); }
         auto eval_time{co_await ::verilator_utils::time_in_string()};
         CAPTURE(eval_time);
         verify_callback();
@@ -801,9 +791,7 @@ export namespace verilator_utils
         verify_at(const ::verilator_utils::bit_slice<::CData>&& clk,
                   ::std::function<bool()> event_callback,
                   ::std::function<void()> verify_callback,
-                  ::verilator_utils::edge_enum edge = ::verilator_utils::edge_enum::rising,
-                  ::verilator_utils::eval_scheduler::eval_stage_enum eval_stage =
-                      ::verilator_utils::eval_scheduler::eval_stage_enum::after_dut_eval) = delete(EDGE_DETECTOR_DELETE_REASON);
+                  ::verilator_utils::edge_enum edge = ::verilator_utils::edge_enum::rising) = delete(EDGE_DETECTOR_DELETE_REASON);
 
     /**
      * @brief 生成时钟信号

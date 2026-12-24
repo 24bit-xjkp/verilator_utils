@@ -911,20 +911,16 @@ namespace
                     switch(::fuzz::decode_opcode<verify_op_t>(current.b))
                     {
                         case verify_op_t::wait_verify:
-                            co_await ::verilator_utils::wait_verify(
-                                *ctx.clk,
-                                edge_to_wait,
-                                edge,
-                                ::verilator_utils::eval_scheduler::eval_stage_enum::after_dut_eval);
+                            co_await ::verilator_utils::wait_verify(*ctx.clk, edge_to_wait, edge);
+                            ::fuzz::check(ctx.scheduler->eval_stage() ==
+                                          ::verilator_utils::eval_scheduler::eval_stage_enum::after_dut_eval);
                             break;
                         case verify_op_t::wait_stimulate:
-                            // 显式指定评估阶段时不再按边沿极性推导
-                            co_await ::verilator_utils::wait_stimulate(
-                                *ctx.clk,
-                                edge_to_wait,
-                                edge,
-                                (current.b & 2u) != 0u ? ::verilator_utils::eval_scheduler::eval_stage_enum::after_dut_eval
-                                                       : ::verilator_utils::eval_scheduler::eval_stage_enum::before_dut_eval);
+                            co_await ::verilator_utils::wait_stimulate(*ctx.clk, edge_to_wait, edge);
+                            ::fuzz::check(ctx.scheduler->eval_stage() ==
+                                          (edge == ::verilator_utils::edge_enum::rising
+                                               ? ::verilator_utils::eval_scheduler::eval_stage_enum::after_dut_eval
+                                               : ::verilator_utils::eval_scheduler::eval_stage_enum::before_dut_eval));
                             break;
                         case verify_op_t::verify_at_clock:
                             co_await ::verilator_utils::verify_at(
@@ -1224,6 +1220,19 @@ namespace
                                         {
                                             co_await ::verilator_utils::wait_eval_stage(*ctx.scheduler, stage);
                                             ::fuzz::fail("unwaitable eval stage was accepted"sv);
+                                        }
+                                        catch(const ::verilator_utils::assertion_error& error)
+                                        {
+                                            ::inspect_assertion_error(error);
+                                        }
+                                        try
+                                        {
+                                            (void)::verilator_utils::detail::wait_edge_and_eval_stage(
+                                                *ctx.clk,
+                                                1zu,
+                                                ::verilator_utils::edge_enum::rising,
+                                                stage);
+                                            ::fuzz::fail("unwaitable edge eval stage was accepted"sv);
                                         }
                                         catch(const ::verilator_utils::assertion_error& error)
                                         {

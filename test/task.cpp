@@ -318,33 +318,66 @@ TEST_SUITE("verilator_utils/task")
         CHECK_EQ(falling_stage, ::verilator_utils::eval_scheduler::eval_stage_enum::before_dut_eval);
     }
 
-    TEST_CASE("wait_stimulate honors an explicitly requested evaluation stage")
+    TEST_CASE("wait_verify resumes after evaluation for both edge polarities")
     {
         ::scheduler_fixture fixture{};
         auto scheduler{fixture.make_scheduler()};
         ::CData clk{};
-        ::verilator_utils::bit_slice clk_ref{clk};
-        ::std::optional<::verilator_utils::eval_scheduler::eval_stage_enum> observed_stage{};
+        const ::verilator_utils::bit_slice clk_ref{clk};
+        ::std::optional<::verilator_utils::eval_scheduler::eval_stage_enum> rising_stage{};
+        ::std::optional<::verilator_utils::eval_scheduler::eval_stage_enum> falling_stage{};
 
-        const auto task{
+        const auto rising_task{
             [&] -> ::verilator_utils::task<void> {
-                // 下降沿默认在评估前返回，这里显式要求在评估完成后返回
-                co_await ::verilator_utils::wait_stimulate(clk_ref,
-                                                           1,
-                                                           ::verilator_utils::edge_enum::falling,
-                                                           ::verilator_utils::eval_scheduler::eval_stage_enum::after_dut_eval);
-                observed_stage = scheduler.eval_stage();
+                co_await ::verilator_utils::wait_verify(clk_ref);
+                rising_stage = scheduler.eval_stage();
             },
         };
-        scheduler.add_task(task());
+        const auto falling_task{
+            [&] -> ::verilator_utils::task<void> {
+                co_await ::verilator_utils::wait_verify(clk_ref, 1, ::verilator_utils::edge_enum::falling);
+                falling_stage = scheduler.eval_stage();
+            },
+        };
+        scheduler.add_task(rising_task());
+        scheduler.add_task(falling_task());
 
         scheduler.loop_once();
         clk = 1;  // NOLINT(clang-analyzer-deadcode.DeadStores)
         scheduler.loop_once();
+        CHECK_EQ(rising_stage, ::verilator_utils::eval_scheduler::eval_stage_enum::after_dut_eval);
+        CHECK_FALSE(falling_stage.has_value());
         clk = 0;  // NOLINT(clang-analyzer-deadcode.DeadStores)
         scheduler.loop_once();
 
-        CHECK_EQ(observed_stage, ::verilator_utils::eval_scheduler::eval_stage_enum::after_dut_eval);
+        CHECK_EQ(falling_stage, ::verilator_utils::eval_scheduler::eval_stage_enum::after_dut_eval);
+    }
+
+    TEST_CASE("wait_edge_and_eval_stage rejects unwaitable evaluation stages")
+    {
+        ::CData clk{};
+        const ::verilator_utils::bit_slice clk_ref{clk};
+        using enum ::verilator_utils::eval_scheduler::eval_stage_enum;
+
+        constexpr ::std::array unwaitable_stages{not_begin, after_initial_eval, eval_ready_task, on_dut_eval, eval_end};
+        for(const auto stage: unwaitable_stages)
+        {
+            CHECK_THROWS_WITH_AS((void)::verilator_utils::detail::wait_edge_and_eval_stage(clk_ref,
+                                                                                           1zu,
+                                                                                           ::verilator_utils::edge_enum::rising,
+                                                                                           stage),
+                                 ::doctest::Contains{"不可等待"},
+                                 ::verilator_utils::assertion_error);
+        }
+
+        CHECK_NOTHROW((void)::verilator_utils::detail::wait_edge_and_eval_stage(clk_ref,
+                                                                                1zu,
+                                                                                ::verilator_utils::edge_enum::rising,
+                                                                                before_dut_eval));
+        CHECK_NOTHROW((void)::verilator_utils::detail::wait_edge_and_eval_stage(clk_ref,
+                                                                                1zu,
+                                                                                ::verilator_utils::edge_enum::rising,
+                                                                                after_dut_eval));
     }
 
     TEST_CASE("wait_stimulate rejects waiting for both clock edges")

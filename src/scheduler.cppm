@@ -1476,7 +1476,7 @@ namespace verilator_utils::detail
                                        ::verilator_utils::detail::eval_stage_enum rhs) noexcept
     { return ::std::to_underlying(lhs) & ::std::to_underlying(rhs); }
 
-    /// 不可等待阶段掩码：这些阶段无法作为wait_eval_stage的等待目标
+    /// 不可等待阶段掩码：这些阶段无法作为评估阶段等待目标
     constexpr auto unwaitable_stage_mask{
         ::verilator_utils::detail::eval_stage_enum::not_begin | ::verilator_utils::detail::eval_stage_enum::after_initial_eval |
         ::verilator_utils::detail::eval_stage_enum::eval_ready_task | ::verilator_utils::detail::eval_stage_enum::on_dut_eval |
