@@ -208,7 +208,7 @@ namespace verilator_utils::detail
                                                               location.line(),
                                                               ::doctest::assertType::is_warn};
                 msg_builder.m_stream = stream;
-                msg_builder* ::std::format("verilator_random_seed := {}"sv, static_cast<::std::size_t>(context->randSeed()));
+                msg_builder << ::std::format("verilator_random_seed := {}"sv, static_cast<::std::size_t>(context->randSeed()));
             }
         };
 
