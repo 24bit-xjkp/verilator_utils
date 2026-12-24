@@ -753,13 +753,46 @@ namespace
                         child.cancel();
                         ::fuzz::check(child.cancel_requested());
                     }
+                    // 一半输入使用借用语义等待，另一半使用默认的所有权转移语义等待
+                    const bool use_borrowing{(current.b & 8u) != 0u};
                     try
                     {
-                        co_await child;
+                        if(use_borrowing)
+                        {
+                            // 借用等待期间任务对象仍持有协程柄
+                            ::fuzz::check(child.joinable());
+                            co_await child.borrowing_await();
+                        }
+                        else
+                        {
+                            co_await child;
+                        }
                     }
                     catch(const ::verilator_utils::subtask_cancel_exception&)
                     {
                         ++*ctx.canceled;
+                    }
+                    // 两种等待方式都会在结束后释放任务对象持有的协程柄
+                    ::fuzz::check(!child.joinable());
+                    ::fuzz::check(!static_cast<bool>(child));
+                    // 已释放协程柄的任务对象必须拒绝再次等待
+                    try
+                    {
+                        co_await child;
+                        ::fuzz::fail("async_task accepted a second await after releasing its coroutine"sv);
+                    }
+                    catch(const ::verilator_utils::assertion_error& error)
+                    {
+                        ::inspect_assertion_error(error);
+                    }
+                    try
+                    {
+                        co_await child.borrowing_await();
+                        ::fuzz::fail("async_task accepted borrowing_await after releasing its coroutine"sv);
+                    }
+                    catch(const ::verilator_utils::assertion_error& error)
+                    {
+                        ::inspect_assertion_error(error);
                     }
                     break;
                 }
@@ -1117,6 +1150,7 @@ namespace
                                     {
                                         ++*ctx.canceled;
                                     }
+                                    ::fuzz::check(!left.joinable());
                                     try
                                     {
                                         co_await right;
@@ -1125,6 +1159,7 @@ namespace
                                     {
                                         ++*ctx.canceled;
                                     }
+                                    ::fuzz::check(!right.joinable());
                                     break;
                                 }
                                 case misc_op_t::time_config: ::check_time_config_rejection(current.a); break;
