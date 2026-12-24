@@ -69,6 +69,28 @@ namespace verilator_utils::detail
     struct dut_context_coverage
     {
     };
+
+    /**
+     * @brief 获取当前测试用例名称
+     *
+     * @return 当前测试用例名称
+     */
+    ::std::string_view test_case_name()
+    {
+        const auto& current_test{*::doctest::getContextOptions()->currentTest};
+        return current_test.m_name;
+    }
+
+    /**
+     * @brief 获取当前测试套件名称
+     *
+     * @return 当前测试套件名称
+     */
+    ::std::string_view test_suite_name()
+    {
+        const auto& current_test{*::doctest::getContextOptions()->currentTest};
+        return current_test.m_test_suite == nullptr ? "" : current_test.m_test_suite;
+    }
 }  // namespace verilator_utils::detail
 
 export namespace verilator_utils
@@ -116,6 +138,8 @@ export namespace verilator_utils
         int rand_seed{1};
         /// 线程数，0表示不设置，由Verilator按模型自适应；非0值表示显式设置的线程数
         unsigned threads{};
+        /// 顶层模块名称，默认根据测试夹具名称推导
+        ::std::string_view top_module_name{};
         /// 命令行参数数量，默认为传递给程序的命令行参数数量，不进行过滤
         ::std::optional<int> argc{};
         /// 命令行参数数组，默认为传递给程序的命令行参数数组，不进行过滤
@@ -193,11 +217,10 @@ namespace verilator_utils::detail
 
     public:
         explicit dut_context_base(const ::verilator_utils::dut_context_option& option,
-                                  dut_ptr_t (*gen_dut)(const dut_context_base&),
+                                  dut_ptr_t (*gen_dut)(const dut_context_base&, const ::verilator_utils::dut_context_option&),
                                   scheduler_ptr_t (*gen_scheduler)(const dut_context_base&,
                                                                    const ::verilator_utils::dut_context_option&))
         {
-            auto&& current_test{*::doctest::getContextOptions()->currentTest};
             context_ = ::std::make_unique<::VerilatedContext>();
             context_->randReset(::std::to_underlying(option.rand_reset));
             context_->quiet(option.quiet);
@@ -206,12 +229,12 @@ namespace verilator_utils::detail
             if(option.threads != 0) { context_->threads(option.threads); }
             context_->commandArgs(option.argc.value_or(::verilator_utils::detail::dut_context_default_args::args.size()),
                                   option.argv.value_or(::verilator_utils::detail::dut_context_default_args::args.data()));
-            dut_ = gen_dut(*this);
+            dut_ = gen_dut(*this, option);
             // 覆盖dut内的timescale设置
             context_->timeprecision(::std::to_underlying(option.time_precision));
             context_->timeunit(::std::to_underlying(option.time_unit));
             scheduler_ = gen_scheduler(*this, option);
-            base_name_ = option.base_name.empty() ? current_test.m_name : option.base_name;
+            base_name_ = option.base_name.empty() ? ::verilator_utils::detail::test_case_name() : option.base_name;
             random_seed_logger = ::std::make_unique<log_random_seed_context_t>(
                 ::doctest::detail::MakeContextScope(log_random_seed{context_.get()}));
         }
@@ -465,11 +488,14 @@ export namespace verilator_utils
          *
          * @return dut智能指针
          */
-        [[nodiscard]] dut_ptr_t gen_dut(this const ::verilator_utils::detail::dut_context_base& self)
+        [[nodiscard]] dut_ptr_t gen_dut(this const ::verilator_utils::detail::dut_context_base& self,
+                                        const ::verilator_utils::dut_context_option& option)
         {
-            auto&& current_test{*::doctest::getContextOptions()->currentTest};
-            const char* top_module_name{current_test.m_test_suite == nullptr ? "TOP" : current_test.m_test_suite};
-            return dut_ptr_t{new dut_t(&self.context(), top_module_name), &dut_deleter};
+            const auto test_suite{::verilator_utils::detail::test_suite_name()};
+            const auto deducing_name{test_suite.empty() ? "TOP"sv : test_suite};
+            // Verilator模型以C字符串接收顶层模块名称，构造std::string保证以空字符结尾
+            const ::std::string top_module_name{option.top_module_name.empty() ? deducing_name : option.top_module_name};
+            return dut_ptr_t{new dut_t(&self.context(), top_module_name.c_str()), &dut_deleter};
         }
 
         /**
