@@ -44,7 +44,7 @@ TEST_SUITE("edge_detector")
 
         const auto verify{
             [&](bool rising, bool falling) -> task<void> {
-                co_await verify_at(
+                return verify_at(
                     port.clk,
                     [=, &port] {
                         CHECK_EQ(port.rising, rising);

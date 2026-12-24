@@ -746,11 +746,10 @@ export namespace verilator_utils
      * @return 同步任务
      * @note 等待到edge_to_wait个给定边沿后的给定评估阶段
      * @note 默认为上升沿且电路 **评估完成后 ** 进行验证
-     * @note 回调函数的生命周期应不短于该协程
      */
     [[nodiscard]] ::verilator_utils::task<void>
         verify_at(const ::verilator_utils::bit_slice<::CData>& env,
-                  ::std::function_ref<void()> verify_callback,
+                  ::std::function<void()> verify_callback,
                   ::std::size_t edge_to_wait = 1,
                   ::verilator_utils::edge_enum edge = ::verilator_utils::edge_enum::rising,
                   ::verilator_utils::eval_scheduler::eval_stage_enum eval_stage =
@@ -764,7 +763,7 @@ export namespace verilator_utils
 
     ::verilator_utils::task<void>
         verify_at(const ::verilator_utils::bit_slice<::CData>&& env,
-                  ::std::function_ref<void()> verify_callback,
+                  ::std::function<void()> verify_callback,
                   ::std::size_t edge_to_wait = 1,
                   ::verilator_utils::edge_enum edge = ::verilator_utils::edge_enum::rising,
                   ::verilator_utils::eval_scheduler::eval_stage_enum eval_stage =
@@ -781,12 +780,11 @@ export namespace verilator_utils
      * @return 同步任务
      * @note 等待直到event_callback为true，至少等待一个时钟沿
      * @note 默认为上升沿且电路 **评估完成后 ** 进行验证
-     * @note 回调函数的生命周期应不短于该协程
      */
     [[nodiscard]] ::verilator_utils::task<void>
         verify_at(const ::verilator_utils::bit_slice<::CData>& clk,
-                  ::std::function_ref<bool()> event_callback,
-                  ::std::function_ref<void()> verify_callback,
+                  ::std::function<bool()> event_callback,
+                  ::std::function<void()> verify_callback,
                   ::verilator_utils::edge_enum edge = ::verilator_utils::edge_enum::rising,
                   ::verilator_utils::eval_scheduler::eval_stage_enum eval_stage =
                       ::verilator_utils::eval_scheduler::eval_stage_enum::after_dut_eval)
@@ -801,8 +799,8 @@ export namespace verilator_utils
 
     ::verilator_utils::task<void>
         verify_at(const ::verilator_utils::bit_slice<::CData>&& clk,
-                  ::std::function_ref<bool()> event_callback,
-                  ::std::function_ref<void()> verify_callback,
+                  ::std::function<bool()> event_callback,
+                  ::std::function<void()> verify_callback,
                   ::verilator_utils::edge_enum edge = ::verilator_utils::edge_enum::rising,
                   ::verilator_utils::eval_scheduler::eval_stage_enum eval_stage =
                       ::verilator_utils::eval_scheduler::eval_stage_enum::after_dut_eval) = delete(EDGE_DETECTOR_DELETE_REASON);
