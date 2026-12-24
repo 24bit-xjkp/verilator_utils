@@ -35,7 +35,7 @@ namespace
     };
 }  // namespace
 
-TEST_SUITE("cic_filter")
+TEST_SUITE("cic_filter_tb")
 {
     TEST_CASE("cic_filter")
     {
@@ -51,6 +51,7 @@ TEST_SUITE("cic_filter")
         ctx.add_task(generate_clock(port.clk, 2_ns));
         ctx.add_task(generate_reset(port.rst, port.clk));
         const auto do_stimulate{[&] -> task<void> {
+            port.i_valid = 0;
             co_await wait_reset_finish(port.rst);
             for(std::int16_t input: origin_signal)
             {

@@ -27,7 +27,7 @@ namespace
     };
 }  // namespace
 
-TEST_SUITE("counter")
+TEST_SUITE("counter_tb")
 {
     TEST_CASE("counter")
     {

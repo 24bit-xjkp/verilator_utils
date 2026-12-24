@@ -242,7 +242,7 @@ namespace
     }
 }  // namespace
 
-TEST_SUITE("async_fifo")
+TEST_SUITE("async_fifo_tb")
 {
     TEST_CASE("write_slow_read_fast")
     {

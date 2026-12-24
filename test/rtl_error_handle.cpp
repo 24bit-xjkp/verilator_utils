@@ -72,7 +72,7 @@ namespace
     }
 }  // namespace
 
-TEST_SUITE("error_handle")
+TEST_SUITE("error_handle_tb")
 {
     // 调度器直接向doctest注册了错误，无法捕获，因此该用例预期出现指定数量的失败
     TEST_CASE("report" * doctest::expected_failures{expected_failures})

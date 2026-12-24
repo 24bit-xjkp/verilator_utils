@@ -43,7 +43,7 @@ namespace
     };
 }  // namespace
 
-TEST_SUITE("fir_filter")
+TEST_SUITE("fir_filter_tb")
 {
     TEST_CASE("fir_filter")
     {
@@ -60,6 +60,7 @@ TEST_SUITE("fir_filter")
         ctx.add_task(generate_clock(port.clk, 2_ns));
         ctx.add_task(generate_reset(port.rst, port.clk));
         const auto do_stimulate{[&] -> task<void> {
+            port.i_valid = 0;
             co_await wait_reset_finish(port.rst);
             for(const std::int16_t input: origin_signal)
             {

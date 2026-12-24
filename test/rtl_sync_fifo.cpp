@@ -76,7 +76,7 @@ namespace
     };
 }  // namespace
 
-TEST_SUITE("sync_fifo")
+TEST_SUITE("sync_fifo_tb")
 {
     TEST_CASE("sync_fifo")
     {

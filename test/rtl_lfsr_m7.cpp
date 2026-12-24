@@ -37,7 +37,7 @@ namespace
     constexpr dut_context_option option{.coverage = true, .time_precision = verilator_time_unit::ns, .threads = VM_THREADS};
 }  // namespace
 
-TEST_SUITE("lfsr_m7")
+TEST_SUITE("lfsr_m7_tb")
 {
     TEST_CASE("lfsr_m7")
     {

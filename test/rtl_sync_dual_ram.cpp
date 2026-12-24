@@ -65,7 +65,7 @@ namespace
     };
 }  // namespace
 
-TEST_SUITE("sync_dual_ram")
+TEST_SUITE("sync_dual_ram_tb")
 {
     TEST_CASE("sync_dual_ram")
     {
@@ -91,6 +91,7 @@ TEST_SUITE("sync_dual_ram")
         };
         const auto do_sync_write{
             [&] -> task<void> {
+                port.write_enable = 0;
                 for(const auto i: views::iota(0zu, port_t::depth))
                 {
                     co_await wait_stimulate(port.clk);

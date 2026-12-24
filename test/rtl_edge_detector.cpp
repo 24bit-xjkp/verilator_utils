@@ -27,7 +27,7 @@ namespace
     };
 }  // namespace
 
-TEST_SUITE("edge_detector")
+TEST_SUITE("edge_detector_tb")
 {
     TEST_CASE("edge_detector")
     {

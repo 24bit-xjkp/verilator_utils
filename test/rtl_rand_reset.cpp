@@ -54,7 +54,7 @@ namespace
     }
 }  // namespace
 
-TEST_SUITE("rand_reset")
+TEST_SUITE("rand_reset_tb")
 {
     TEST_CASE("zero_reset")
     {

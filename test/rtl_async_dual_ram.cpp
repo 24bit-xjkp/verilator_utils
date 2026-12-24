@@ -35,9 +35,9 @@ namespace
     };
 }  // namespace
 
-TEST_SUITE("dual_ram")
+TEST_SUITE("async_dual_ram_tb")
 {
-    TEST_CASE("dual_ram")
+    TEST_CASE("async_dual_ram")
     {
         const dut_context_t ctx{
             {.coverage = true, .time_precision = verilator_time_unit::ns, .threads = VM_THREADS}
