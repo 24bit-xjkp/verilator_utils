@@ -213,6 +213,9 @@ TEST_SUITE("verilator_utils/async_task")
                 CHECK_THROWS_WITH_AS(child.operator co_await(),
                                      ::doctest::Contains{"不能等待"},
                                      ::verilator_utils::assertion_error);
+                CHECK_THROWS_WITH_AS(child.borrowing_await(),
+                                     ::doctest::Contains{"不能等待"},
+                                     ::verilator_utils::assertion_error);
                 // NOLINTEND(bugprone-use-after-move)
                 move_checked = true;
 
@@ -729,7 +732,7 @@ TEST_SUITE("verilator_utils/async_task")
         CHECK_EQ(exception_count, 1u);
     }
 
-    TEST_CASE("async_task keeps its coroutine while awaited so it can be canceled externally")
+    TEST_CASE("borrowing_await keeps the coroutine owned by async_task so it can be canceled externally")
     {
         ::scheduler_fixture fixture{};
         auto scheduler{fixture.make_scheduler()};
@@ -753,7 +756,7 @@ TEST_SUITE("verilator_utils/async_task")
                 external_task = ::std::addressof(async_child);
                 try
                 {
-                    co_await async_child;
+                    co_await async_child.borrowing_await();
                 }
                 catch(const ::verilator_utils::subtask_cancel_exception&)
                 {
@@ -778,6 +781,84 @@ TEST_SUITE("verilator_utils/async_task")
         CHECK_FALSE(resumed_after_wait);
         CHECK(cancel_caught);
         CHECK(parent_finished);
+    }
+
+    TEST_CASE("co_await transfers the coroutine out of async_task so the task object can be destroyed while waiting")
+    {
+        ::std::size_t destroyed{};
+        ::scheduler_fixture fixture{};
+        auto scheduler{fixture.make_scheduler()};
+        ::std::unique_ptr<::verilator_utils::async_task>* external_owner{};
+        bool child_started{};
+        bool child_finished{};
+        bool parent_finished{};
+
+        const auto child{
+            [&] -> ::verilator_utils::task<void> {
+                const ::frame_destruction_counter counter{&destroyed};
+                child_started = true;
+                co_await ::verilator_utils::wait_time(5_ps);
+                child_finished = true;
+            },
+        };
+        const auto parent{
+            [&] -> ::verilator_utils::task<void> {
+                auto child_task{co_await ::verilator_utils::to_async(child())};
+                auto async_child{::std::make_unique<::verilator_utils::async_task>(::std::move(child_task))};
+                external_owner = ::std::addressof(async_child);
+                co_await *async_child;
+                parent_finished = true;
+            },
+        };
+
+        scheduler.add_task(parent());
+        scheduler.initial_eval();
+        REQUIRE_NE(external_owner, nullptr);
+        CHECK(child_started);
+        // owning co_await已把协程柄交给等待器，async_task不再拥有协程
+        CHECK_FALSE((*external_owner)->joinable());
+        CHECK_FALSE(static_cast<bool>(**external_owner));
+        // 等待期间析构async_task对象不会影响子协程的执行与回收
+        external_owner->reset();
+        CHECK_EQ(*external_owner, nullptr);
+
+        CHECK_NOTHROW(scheduler.loop_until_finish());
+        CHECK(child_finished);
+        CHECK(parent_finished);
+        CHECK_EQ(destroyed, 1u);
+    }
+
+    TEST_CASE("borrowing_await consumes an already completed child")
+    {
+        ::scheduler_fixture fixture{};
+        auto scheduler{fixture.make_scheduler()};
+        bool child_finished{};
+        bool borrowing_finished{};
+
+        const auto child{
+            [&] -> ::verilator_utils::task<void> {
+                co_await ::verilator_utils::wait_time(1_ps);
+                child_finished = true;
+            },
+        };
+        const auto parent{
+            [&] -> ::verilator_utils::task<void> {
+                auto async_child{co_await ::verilator_utils::to_async(child())};
+                co_await ::verilator_utils::wait_time(2_ps);
+                CHECK(child_finished);
+                CHECK(async_child.done());
+
+                // 子任务已完成时borrowing_await立即就绪，等待后任务对象不再持有协程
+                co_await async_child.borrowing_await();
+                CHECK_FALSE(async_child.joinable());
+                borrowing_finished = true;
+            },
+        };
+
+        scheduler.add_task(parent());
+        CHECK_NOTHROW(scheduler.loop_until_finish());
+        CHECK(child_finished);
+        CHECK(borrowing_finished);
     }
 
     TEST_CASE("spawn_pool join_all waits for every child and collects exceptions")
