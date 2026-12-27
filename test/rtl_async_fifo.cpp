@@ -83,11 +83,11 @@ namespace
 
                 // 组合逻辑
                 const auto i_enable{i_ready() && port.i_valid == 1};
-                const auto i_index_d{i_enable ? i_index_r + 1 & index_mask : i_index_r};
+                const auto i_index_d{i_enable ? (i_index_r + 1) & index_mask : i_index_r};
                 auto&& i_ram_ref{ram[i_index_r & address_mask]};
                 const auto o_valid_d{synced_i_index_r != o_index_r};
                 const auto o_enable{o_valid_d && port.o_ready == 1};
-                const auto o_index_d{o_enable ? o_index_r + 1 & index_mask : o_index_r};
+                const auto o_index_d{o_enable ? (o_index_r + 1) & index_mask : o_index_r};
                 const wrapper_t o_data_d{ram[o_index_r & address_mask], port_t::width};
 
                 // 时序逻辑

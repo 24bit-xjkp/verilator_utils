@@ -214,8 +214,12 @@ export namespace verilator_utils
             return femtosecond_t{round(rep)};
         }
 
-        constexpr friend ::std::strong_ordering operator<=> (femtosecond_t, femtosecond_t) noexcept = default;
-        constexpr friend bool operator== (femtosecond_t, femtosecond_t) noexcept = default;
+        // 模块、隐藏友元函数和=default一起会导致GCC ICE，参见https://gcc.gnu.org/bugzilla/show_bug.cgi?id=126223
+
+        constexpr friend ::std::strong_ordering operator<=> (femtosecond_t lhs, femtosecond_t rhs) noexcept
+        { return lhs.rep <=> rhs.rep; }
+
+        constexpr friend bool operator== (femtosecond_t lhs, femtosecond_t rhs) noexcept { return lhs.rep == rhs.rep; }
     };
 }  // namespace verilator_utils
 
@@ -1493,7 +1497,18 @@ namespace verilator_utils
         }
     }  // namespace data_format
 
-    export using namespace ::verilator_utils::data_format::interface;
+    export using ::verilator_utils::data_format::format;
+    export using ::verilator_utils::data_format::hex;
+    export using ::verilator_utils::data_format::bin;
+    export using ::verilator_utils::data_format::dec_unsigned;
+    export using ::verilator_utils::data_format::dec_signed;
+    export using ::verilator_utils::data_format::real_float;
+    export using ::verilator_utils::data_format::real_double;
+    export using ::verilator_utils::data_format::unsigned_fixed_point;
+    export using ::verilator_utils::data_format::signed_fixed_point;
+    export using ::verilator_utils::data_format::sign_mag_fixed_point;
+    export using ::verilator_utils::data_format::fsm_enum;
+    export using ::verilator_utils::data_format::boolean;
 
     namespace detail
     {

@@ -1,8 +1,6 @@
 module;
 #include <verilated_config.h>
 #include <doctest_macros.hpp>
-#include <limits>
-#include <random>
 export module verilator_utils:context;
 import :task;
 
@@ -455,9 +453,7 @@ export namespace verilator_utils
      * @tparam tracer_t 波形记录器类型
      * @tparam coverage_support Verilator是否开启覆盖率支持
      */
-    template <::std::derived_from<::VerilatedModel> dut_t,
-              ::verilator_utils::is_verilator_tracer tracer_t,
-              bool coverage_support = true>
+    template <::std::derived_from<::VerilatedModel> dut_t, ::verilator_utils::is_verilator_tracer tracer_t, bool coverage_support>
     struct dut_context : ::verilator_utils::detail::dut_context_base
     {
     private:

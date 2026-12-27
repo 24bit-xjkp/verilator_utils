@@ -1,4 +1,3 @@
-module;
 export module verilator_utils:sync;
 import :task;
 
@@ -500,7 +499,8 @@ export namespace verilator_utils
          * @param update 要减小的量
          * @return 子任务，配合co_await使用
          */
-        [[nodiscard]] ::verilator_utils::task<void> get(::std::size_t update = 1)
+        [[nodiscard]] inline ::verilator_utils::task<void>  // NOLINT(readability-redundant-inline-specifier)
+            get(::std::size_t update = 1)
         {
             if(count >= update && empty())
             {

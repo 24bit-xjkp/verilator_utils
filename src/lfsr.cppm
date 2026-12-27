@@ -169,7 +169,7 @@ export namespace verilator_utils
      * @param initial_value LFSR初始值
      * @return 生成器
      */
-    [[nodiscard]] ::verilator_utils::generator<bool>
+    [[nodiscard]] inline ::verilator_utils::generator<bool>
         fibonacci_lfsr_generator(::std::size_t width, ::std::uint64_t feedback_mask = 0, ::std::uint64_t initial_value = 1)
     {
         ::verilator_utils::detail::check_lfsr_generator_args(width, feedback_mask, initial_value);
@@ -190,7 +190,7 @@ export namespace verilator_utils
      * @param initial_value LFSR初始值
      * @return 生成器
      */
-    [[nodiscard]] ::verilator_utils::generator<bool>
+    [[nodiscard]] inline ::verilator_utils::generator<bool>
         galois_lfsr_generator(::std::size_t width, ::std::uint64_t feedback_mask = 0, ::std::uint64_t initial_value = 1)
     {
         ::verilator_utils::detail::check_lfsr_generator_args(width, feedback_mask, initial_value);

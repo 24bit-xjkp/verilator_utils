@@ -23,6 +23,11 @@
     #pragma clang diagnostic ignored "-Wdeprecated-missing-comma-variadic-parameter"
     #pragma clang diagnostic ignored "-Wunused-parameter"
     #pragma clang diagnostic ignored "-Wsign-compare"
+#elifdef __GNUC__
+    #pragma GCC diagnostic push
+    #pragma GCC diagnostic ignored "-Wunused-parameter"
+    #pragma GCC diagnostic ignored "-Wdeprecated-variadic-comma-omission"
+    #pragma GCC diagnostic ignored "-Wsign-compare"
 #endif
 #endif
 // NOLINTEND(modernize-deprecated-headers)

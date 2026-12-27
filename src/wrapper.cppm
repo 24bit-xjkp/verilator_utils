@@ -144,9 +144,13 @@ namespace verilator_utils::detail
         }
     };
 
-    template <typename ref_t, typename type>
-        requires (!::std::is_const_v<type>)
-    using deduce_const_t = ::std::conditional_t<::std::is_const_v<::std::remove_reference_t<ref_t>>, const type, type>;
+    // 不用别名模板以绕过GCC ICE问题
+    template <typename ref_t, typename value_type>
+        requires (!::std::is_const_v<value_type>)
+    struct deduce_const
+    {
+        using type = ::std::conditional_t<::std::is_const_v<::std::remove_reference_t<ref_t>>, const value_type, value_type>;
+    };
 }  // namespace verilator_utils::detail
 
 export namespace verilator_utils
@@ -865,7 +869,7 @@ export namespace verilator_utils
          */
         template <::verilator_utils::same_as_any<::std::uint64_t, bool> underlying_type = ::std::uint64_t>
         [[nodiscard]] auto dump(this auto&& self)
-            -> ::verilator_utils::detail::deduce_const_t<decltype(self), ::verilator_utils::format_wrapper<underlying_type>>
+            -> ::verilator_utils::detail::deduce_const<decltype(self), ::verilator_utils::format_wrapper<underlying_type>>::type
         { return ::verilator_utils::format_wrapper{static_cast<underlying_type>(self), self.dump_format()}; }
 
         /**
@@ -1004,7 +1008,7 @@ export namespace verilator_utils
          * @return bit_slice 对应位的包装对象
          */
         auto operator[] (this auto&& self, ::std::size_t index)
-            -> ::verilator_utils::detail::deduce_const_t<decltype(self), ::verilator_utils::bit_slice<type>>
+            -> ::verilator_utils::detail::deduce_const<decltype(self), ::verilator_utils::bit_slice<type>>::type
         {
             ::verilator_utils::check{}(index <= self.width() - 1, "位索引{}超出切片宽度{}"sv, index, self.width());
             return ::verilator_utils::bit_slice{self.data, index + self.right_bound};
@@ -1023,7 +1027,7 @@ export namespace verilator_utils
                          ::std::size_t left_bound_index,
                          ::std::size_t right_bound_index,
                          const ::verilator_utils::data_format::format& format = ::verilator_utils::data_format::format{})
-            -> ::verilator_utils::detail::deduce_const_t<decltype(self), vector_slice>
+            -> ::verilator_utils::detail::deduce_const<decltype(self), vector_slice>::type
         {
             ::verilator_utils::check{}(left_bound_index >= right_bound_index,
                                        "切片上界{}不能小于下界{}"sv,
@@ -1368,7 +1372,7 @@ export namespace verilator_utils
          * @return 新切片对象
          */
         [[nodiscard]] auto convert(this auto&& self, ::verilator_utils::data_format::format format)
-            -> ::verilator_utils::detail::deduce_const_t<decltype(self), vector_slice>
+            -> ::verilator_utils::detail::deduce_const<decltype(self), vector_slice>::type
         {
             ::verilator_utils::data_format::check_format(self.data_format, self.width());
             return vector_slice{self.data, self.left_bound, self.right_bound, format};
@@ -1522,7 +1526,7 @@ export namespace verilator_utils
                       ::std::conditional_t<is_vl_wide, value_type, ::std::uint64_t>>
             requires (!::verilator_utils::is_vl_wide<underlying_type> || ::std::same_as<underlying_type, value_type>)
         [[nodiscard]] auto dump(this auto&& self)
-            -> ::verilator_utils::detail::deduce_const_t<decltype(self), ::verilator_utils::format_wrapper<underlying_type>>
+            -> ::verilator_utils::detail::deduce_const<decltype(self), ::verilator_utils::format_wrapper<underlying_type>>::type
         {
             if constexpr(::verilator_utils::is_vl_wide<underlying_type>)
             {

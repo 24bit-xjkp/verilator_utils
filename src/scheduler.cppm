@@ -347,7 +347,7 @@ export namespace verilator_utils
          * @param pair 协程状态对
          * @return 协程栈帧生成器
          */
-        static ::verilator_utils::generator<frame> backtrace(::verilator_utils::detail::coroutine_pair pair);
+        inline static ::verilator_utils::generator<frame> backtrace(::verilator_utils::detail::coroutine_pair pair);
     };
 
     /**

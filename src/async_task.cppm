@@ -1,4 +1,3 @@
-module;
 export module verilator_utils:async_task;
 import :task;
 
@@ -290,7 +289,7 @@ export namespace verilator_utils
          *
          * @return 子协程
          */
-        [[nodiscard]] task_t do_join_all()
+        [[nodiscard]] inline task_t do_join_all()  // NOLINT(readability-redundant-inline-specifier)
         {
             ::std::vector<::std::exception_ptr> exceptions{};
             const auto handle{co_await ::verilator_utils::handle<task_t::promise_type>()};

@@ -43,8 +43,11 @@ struct verilator_version_t
         if(!::std::from_chars(iter, end, minor)) { throw ::std::invalid_argument{::std::string{"版本解析失败"sv}}; }
     }
 
-    constexpr friend bool operator== (verilator_version_t lhs, verilator_version_t rhs) noexcept = default;
-    constexpr friend auto operator<=> (verilator_version_t lhs, verilator_version_t rhs) noexcept = default;
+    // 模块、隐藏友元函数和=default一起会导致GCC ICE，参见https://gcc.gnu.org/bugzilla/show_bug.cgi?id=126223
+    // 此处只供单元测试使用，不是对外接口，使用更简单的普通成员函数实现
+
+    constexpr bool operator== (const verilator_version_t&) const noexcept = default;
+    constexpr auto operator<=> (const verilator_version_t&) const noexcept = default;
 };
 
 template <verilator_version_t version>
