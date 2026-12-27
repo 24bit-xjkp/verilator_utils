@@ -39,8 +39,8 @@ source .venv/bin/activate                        # 推荐：先激活虚拟环�
 ```
 
 xmake 的目标注册、命令与配置项细节由专门的 xmake skill 提供（见下文"skill 优先"）。
-本项目目前**只能使用 clang 工具链**构建与测试：gcc 在编译带有复杂模块的代码时会产生编译器内部错误（ICE）。
-**不要尝试用 gcc 配置、构建或做"可移植性验证"**；只有用户明确要求排查 gcc 问题时才例外。
+工具链与 C++ 标准库：clang 是首选工具链，首选组合为 clang + libc++；gcc 也是受支持的工具链（只搭配 libstdc++），clang 也可搭配 libstdc++。
+交付前先通过首选组合的现有流程，再按顺序运行其余两种组合的构建运行流程；具体命令与判据以 `verilator-utils-pre-delivery-check` skill 为准。
 
 ## skill 优先：工具用法以 skill 为准
 

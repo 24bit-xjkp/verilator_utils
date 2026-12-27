@@ -42,13 +42,31 @@
 
 ## 构建
 
-依赖：xmake、支持 C++20 模块与 C++26 的编译器（推荐Clang）、Verilator，以及 FST 波形支持所需的 zlib / lz4（可选）。
+依赖：xmake、支持 C++20 模块与 C++26 的编译器、Verilator，以及 FST 波形支持所需的 zlib / lz4（可选）。
+
+工具链与 C++ 标准库的首选组合为 clang + libc++，也支持 clang + libstdc++ 与 gcc + libstdc++（gcc 只能搭配 libstdc++）：
+
+| 组合 | xmake 配置选择 |
+| --- | --- |
+| clang + libc++（首选） | `--toolchain=clang --runtimes=c++_shared` |
+| clang + libstdc++ | `--toolchain=clang --runtimes=stdc++_shared` |
+| gcc + libstdc++ | `--toolchain=gcc`（无需指定 `--runtimes`） |
+
+例如切换工具链与运行时：
+
+```bash
+xmake f --toolchain=clang --runtimes=stdc++_shared   # clang + libstdc++
+xmake f --toolchain=gcc                              # gcc + libstdc++
+```
+
+注意：`xmake f` 在本次命令中未重述的旧配置会回落为默认值（例如 mode 回到 release、sanitizer 关闭）；需要保留 mode、sanitizer、标准库加固或测试开关等设置时，请在切换组合的命令中一并重述。
 
 运行测试还需要 Python 环境（生成测试源文件与可视化）。Python 环境由 [uv](https://docs.astral.sh/uv/) 管理：
 
 ```bash
 uv sync --extra build-verilator --extra complete # 创建/更新虚拟环境 .venv
 source .venv/bin/activate                        # 推荐：先激活虚拟环境
+xmake f --toolchain=clang --runtimes=c++_shared  # 选择首选组合 clang + libc++
 xmake                                            # 默认 release 构建（只编译 C++，不依赖 Python）
 xmake test --output-on-failure                  # 运行测试（需要 Python 环境）
 ```
