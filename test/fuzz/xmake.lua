@@ -21,6 +21,13 @@ target("fuzz_test_support", function ()
     add_deps("unit_test_support_fuzz")
     add_files("support.cppm", { public = true })
     common_settings()
+    
+    on_config(function (target)
+        local verilator = target:pkg("verilator")
+        if verilator then
+            target:add("files", path.join(verilator:installdir(), "include",  "verilated.cpp"), { warnings = "none" })
+        end
+    end)
 end)
 
 for _, file in ipairs(os.files("*.cpp")) do
