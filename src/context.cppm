@@ -35,35 +35,6 @@ export namespace verilator_utils
 
 namespace verilator_utils::detail
 {
-    template <::verilator_utils::is_verilator_tracer tracer_t>
-    struct dut_context_tracer
-    {
-        ::std::unique_ptr<tracer_t> tracer{};
-
-        void init() { tracer = ::std::make_unique<tracer_t>(); }
-
-        void open(::std::string_view base_name) const
-        {
-            constexpr ::std::string_view format_string{[] static consteval noexcept {
-                if constexpr(::std::same_as<tracer_t, ::VerilatedVcdC>) { return "{}.vcd"sv; }
-                else if constexpr(::std::same_as<tracer_t, ::VerilatedFstC>) { return "{}.fst"sv; }
-                else if constexpr(::std::same_as<tracer_t, ::VerilatedSaifC>) { return "{}.saif"sv; }
-                else
-                {
-                    static_assert(false, "不支持的跟踪器类型");
-                }
-            }()};
-            tracer->open(::std::format(format_string, base_name).data());
-        }
-
-        tracer_t* get() const noexcept { return tracer.get(); }
-    };
-
-    template <>
-    struct dut_context_tracer<void>
-    {
-    };
-
     struct dut_context_coverage
     {
     };
@@ -184,10 +155,13 @@ namespace verilator_utils::detail
         using dut_ptr_t = ::std::unique_ptr<::VerilatedModel, void (*)(::VerilatedModel*) noexcept>;
         using scheduler_t = ::verilator_utils::eval_scheduler;
         using scheduler_ptr_t = ::std::unique_ptr<scheduler_t>;
+        using tracer_ptr_t = ::std::unique_ptr<::VerilatedTraceBaseC, void (*)(::VerilatedTraceBaseC*) noexcept>;
 
     private:
         ::std::unique_ptr<::VerilatedContext> context_{};
         dut_ptr_t dut_{nullptr, nullptr};
+        // 声明顺序决定析构顺序：调度器必须在tracer之后析构，保证调度器析构期间恢复/取消的任务仍可访问tracer
+        tracer_ptr_t tracer_{nullptr, nullptr};
         scheduler_ptr_t scheduler_{};
         ::std::string base_name_{};
 
@@ -217,7 +191,9 @@ namespace verilator_utils::detail
         explicit dut_context_base(const ::verilator_utils::dut_context_option& option,
                                   dut_ptr_t (*gen_dut)(const dut_context_base&, const ::verilator_utils::dut_context_option&),
                                   scheduler_ptr_t (*gen_scheduler)(const dut_context_base&,
-                                                                   const ::verilator_utils::dut_context_option&))
+                                                                   const ::verilator_utils::dut_context_option&),
+                                  tracer_ptr_t (*gen_tracer)(const dut_context_base&,
+                                                             const ::verilator_utils::dut_context_option&))
         {
             context_ = ::std::make_unique<::VerilatedContext>();
             context_->randReset(::std::to_underlying(option.rand_reset));
@@ -231,6 +207,7 @@ namespace verilator_utils::detail
             // 覆盖dut内的timescale设置
             context_->timeprecision(::std::to_underlying(option.time_precision));
             context_->timeunit(::std::to_underlying(option.time_unit));
+            tracer_ = gen_tracer(*this, option);
             scheduler_ = gen_scheduler(*this, option);
             base_name_ = option.base_name.empty() ? ::verilator_utils::detail::test_case_name() : option.base_name;
             random_seed_logger = ::std::make_unique<log_random_seed_context_t>(
@@ -244,6 +221,8 @@ namespace verilator_utils::detail
         ~dut_context_base() noexcept = default;
 
         [[nodiscard]] ::VerilatedModel* dut_ptr() const noexcept { return dut_.get(); }
+
+        [[nodiscard]] ::VerilatedTraceBaseC* tracer_ptr() const noexcept { return tracer_.get(); }
 
         /**
          * @brief 执行一次调度器循环，如果启用波形记录器，则记录波形
@@ -458,18 +437,18 @@ export namespace verilator_utils
     {
     private:
         constexpr static auto use_tracer{!::std::is_void_v<tracer_t>};
-        [[no_unique_address]] ::verilator_utils::detail::dut_context_tracer<tracer_t> tracer_{};
         using coverage_t = ::std::conditional_t<coverage_support, bool, ::verilator_utils::detail::dut_context_coverage>;
         [[no_unique_address]] coverage_t coverage_{};
         using ::verilator_utils::detail::dut_context_base::dut_ptr;
+        using ::verilator_utils::detail::dut_context_base::tracer_ptr;
 
         /**
          * @brief 将波形记录到跟踪文件中
          *
          */
-        static void do_trace(tracer_t* tracer, ::VerilatedContext& context)
+        static void do_trace(auto& tracer, ::VerilatedContext& context)
             requires (use_tracer)
-        { tracer->dump(context.time()); }
+        { tracer.dump(context.time()); }
 
         /**
          * @brief dut智能指针的删除器
@@ -504,6 +483,39 @@ export namespace verilator_utils
                                                     const ::verilator_utils::dut_context_option& option)
         { return ::std::make_unique<scheduler_t>(*static_cast<dut_t*>(self.dut_ptr()), option.error_handle, option.error_limit); }
 
+        /**
+         * @brief tracer智能指针的删除器
+         *
+         * @param tracer 指针
+         */
+        static void tracer_deleter(::VerilatedTraceBaseC* tracer) noexcept
+        {
+            if constexpr(use_tracer) { ::std::unique_ptr<tracer_t> _{static_cast<tracer_t*>(tracer)}; }
+        }
+
+        /**
+         * @brief 创建跟踪器
+         *
+         * @param option 配置选项
+         * @return 跟踪器智能指针
+         */
+        [[nodiscard]] tracer_ptr_t gen_tracer(this const ::verilator_utils::detail::dut_context_base& self,
+                                              const ::verilator_utils::dut_context_option& option)
+        {
+            if constexpr(use_tracer)
+            {
+                static_assert(dut_t::traceCapable, "Verilator生成代码时未开启trace支持");
+                self.context().traceEverOn(true);
+                tracer_ptr_t ptr{new tracer_t, &tracer_deleter};
+                static_cast<dut_t*>(self.dut_ptr())->trace(ptr.get(), option.trace_level);
+                return ptr;
+            }
+            else
+            {
+                return tracer_ptr_t{nullptr, nullptr};
+            }
+        }
+
     public:
         /// 是否启用覆盖率支持
         constexpr static bool with_coverage_support{coverage_support};
@@ -515,16 +527,11 @@ export namespace verilator_utils
          * @note 记录文件会在initial_eval时才打开
          */
         explicit dut_context(const ::verilator_utils::dut_context_option& option = {}) :
-            ::verilator_utils::detail::dut_context_base{option, &dut_context::gen_dut, &dut_context::gen_scheduler}
+            ::verilator_utils::detail::dut_context_base{option,
+                                                        &dut_context::gen_dut,
+                                                        &dut_context::gen_scheduler,
+                                                        &dut_context::gen_tracer}
         {
-            if constexpr(use_tracer)
-            {
-                static_assert(dut_t::traceCapable, "Verilator生成代码时未开启trace支持");
-                context().traceEverOn(true);
-                tracer_.init();
-                dut().trace(tracer_.get(), option.trace_level);
-            }
-
             if constexpr(coverage_support) { coverage_ = option.coverage; }
             else
             {
@@ -558,10 +565,18 @@ export namespace verilator_utils
             scheduler().initial_eval();
             if constexpr(use_tracer)
             {
-                tracer_.open(base_name());
-                do_trace(tracer_.get(), context());
-                scheduler().register_eval_end_callback(
-                    [tracer = tracer_.get(), &context = context()] { do_trace(tracer, context); });
+                constexpr static ::std::string_view format_string{[] static consteval noexcept {
+                    if constexpr(::std::same_as<tracer_t, ::VerilatedVcdC>) { return "{}.vcd"sv; }
+                    else if constexpr(::std::same_as<tracer_t, ::VerilatedFstC>) { return "{}.fst"sv; }
+                    else if constexpr(::std::same_as<tracer_t, ::VerilatedSaifC>) { return "{}.saif"sv; }
+                    else
+                    {
+                        static_assert(false, "不支持的跟踪器类型");
+                    }
+                }()};
+                tracer().open(::std::format(format_string, base_name()).data());
+                do_trace(tracer(), context());
+                scheduler().register_eval_end_callback([&tracer = tracer(), &context = context()] { do_trace(tracer, context); });
             }
         }
 
@@ -580,7 +595,7 @@ export namespace verilator_utils
          */
         auto&& tracer() const noexcept
             requires (use_tracer)
-        { return *tracer_.get(); }
+        { return *static_cast<tracer_t*>(tracer_ptr()); }
 
         /**
          * @brief 判断当前上下文中覆盖率记录是否启用

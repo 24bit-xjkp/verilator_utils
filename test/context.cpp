@@ -27,6 +27,61 @@ namespace
     using no_coverage_context = ::verilator_utils::dut_context<stats_dut, void, false>;
 
     /**
+     * @brief 记录构造时追踪器注册情况的桩DUT
+     *
+     * Verilator生成的模型会在trace时把追踪器注册到上下文；
+     * 桩DUT只需要满足trace接口，用于校验dut_context创建追踪器的时机与可用性
+     */
+    struct tracer_probe_dut : ::fake_dut
+    {
+        constexpr static bool traceCapable = true;
+
+        explicit tracer_probe_dut(::VerilatedContext* context, const char* /* unused */) : ::fake_dut{*context}
+        { context->addModel(this); }
+
+        void trace(auto* /* tfp */, int /* unused */) {}
+
+        void final() {}
+    };
+
+    /// 启用波形记录的DUT上下文类型
+    using tracer_context = ::verilator_utils::dut_context<tracer_probe_dut, VERILATOR_TRACER>;
+
+    /**
+     * @brief 在协程帧销毁时观察追踪器状态的探针
+     *
+     * 上下文析构时协程仍挂起在事件队列中，调度器析构会恢复并取消该协程；
+     * 协程帧销毁时访问追踪器，以校验追踪器的生命周期长于调度器
+     */
+    struct tracer_lifetime_probe
+    {
+        const tracer_context& ctx;
+        bool& observed;
+
+        tracer_lifetime_probe(const tracer_context& ctx, bool& observed) noexcept : ctx{ctx}, observed{observed} {}
+
+        tracer_lifetime_probe(const tracer_lifetime_probe&) = delete;
+        tracer_lifetime_probe& operator= (const tracer_lifetime_probe&) = delete;
+        tracer_lifetime_probe(tracer_lifetime_probe&&) = delete;
+        tracer_lifetime_probe& operator= (tracer_lifetime_probe&&) = delete;
+
+        ~tracer_lifetime_probe() { observed = ctx.tracer().isOpen(); }
+    };
+
+    /**
+     * @brief 挂起等待并被取消的协程
+     *
+     * @param ctx DUT上下文
+     * @param observed 协程帧销毁时追踪器是否仍处于打开状态
+     */
+    ::verilator_utils::task<void> wait_until_cancelled(const tracer_context& ctx, bool& observed)
+    {
+        const tracer_lifetime_probe probe{ctx, observed};
+        // 事件永不触发，任务始终挂起在事件队列中，直到上下文析构时被调度器恢复并取消
+        co_await ::verilator_utils::wait_event([] { return false; });
+    }
+
+    /**
      * @brief 记录构造时上下文随机复位模式的桩DUT
      *
      * Verilator生成的模型会在构造时读取上下文的randReset来初始化未初始化信号，
@@ -579,6 +634,26 @@ TEST_SUITE("verilator_utils/context")
         moved->add_task(wait_task(1_ns));
         while(!moved->scheduler().empty() && !moved->scheduler().is_finish()) { moved->loop_once(); }
         CHECK_EQ(moved->stats().simtime_str, "2ns"sv);
+    }
+
+    TEST_CASE("tracer outlives the scheduler during context destruction")
+    {
+        const auto work_dir{::std::filesystem::temp_directory_path() / "verilator_utils_context_tracer_lifetime"sv};
+        ::std::filesystem::remove_all(work_dir);
+        ::std::filesystem::create_directories(work_dir);
+        const auto base_name{(work_dir / "tracer_lifetime").native()};
+        bool tracer_still_open{};
+        {
+            const tracer_context ctx{
+                {.base_name = base_name, .argc = 0, .argv = nullptr}
+            };
+            ctx.add_task(wait_until_cancelled(ctx, tracer_still_open));
+            ctx.initial_eval();  // 打开波形文件
+            ctx.loop_once();     // 启动任务并挂起到事件队列
+        }
+        // 调度器析构恢复并取消挂起任务，协程帧销毁时追踪器仍然有效且波形文件处于打开状态
+        CHECK(tracer_still_open);
+        ::std::filesystem::remove_all(work_dir);
     }
 
     TEST_CASE("random seed logger survives moving the context")
