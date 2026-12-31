@@ -1,9 +1,13 @@
 #include <verilator_fwd.hpp>
 #include <doctest_macros.hpp>
-import verilator_utils.full;
-#include <npy.h>
+// 先包含 Verilator 生成的头文件，再导入框架模块，规避 GCC 16 的模块声明冲突
+import std;
+import std.compat;
 #include <unit_test_rtl_cic_filter_verilator.h>
 #include <verilator_bwd.hpp>
+import verilator_utils.full;
+// npy.h 保持在框架模块导入之后，避免触发 GCC 的模板 mangling 冲突
+#include <npy.h>
 
 namespace
 {
