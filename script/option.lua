@@ -121,3 +121,18 @@ option("fuzz_parallel", function ()
     set_default(2)
     set_description("每个模糊测试目标的并发数")
 end)
+
+option("c++ standard feature", function ()
+    set_showmenu(false)
+    set_description("C++标准特性支持情况")
+
+    on_check(function (option)
+        import("lib.detect.check_cxxsnippets")
+        local feature_file_path = path.join(os.scriptdir(), "std_feature.cpp")
+        option:enable(check_cxxsnippets(io.readfile(feature_file_path), { configs = { cxflags = "-std=c++26" } }))
+    end)
+
+    after_check(function (option)
+        assert(option:enabled(), "当前工具链不支持所有必须的C++标准特性")
+    end)
+end)

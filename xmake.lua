@@ -2,7 +2,7 @@ set_project("verilator_utils")
 -- 3.1.2引入Reduced BMI支持
 set_xmakever("3.1.2")
 set_version("0.1.0")
-set_languages("c++latest")
+set_languages("c++26")
 set_warnings("allextra", "pedantic")
 includes("script/*.lua")
 add_rules("mode.debug", "mode.release", "mode.releasedbg")
