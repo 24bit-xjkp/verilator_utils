@@ -316,7 +316,7 @@ export namespace verilator_utils
          *
          * @param pair 协程状态对
          */
-        explicit coroutine_stacktrace(::std::nothrow_t, ::verilator_utils::detail::coroutine_pair pair) noexcept
+        explicit coroutine_stacktrace(::std::nothrow_t /* unused */, ::verilator_utils::detail::coroutine_pair pair) noexcept
         {
             try
             {

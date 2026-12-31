@@ -441,7 +441,9 @@ namespace verilator_utils
              * @param condition 断言条件
              * @param message 断言消息
              */
-            constexpr void operator() (::std::nothrow_t, bool condition, ::std::string_view message = "断言失败"sv) const noexcept
+            constexpr void operator() (::std::nothrow_t /* unused */,
+                                       bool condition,
+                                       ::std::string_view message = "断言失败"sv) const noexcept
             {
                 if consteval
                 {
@@ -473,7 +475,7 @@ namespace verilator_utils
              * @param args 格式化参数
              */
             template <typename... args_t>
-            constexpr void operator() (::std::nothrow_t,
+            constexpr void operator() (::std::nothrow_t /* unused */,
                                        bool condition,
                                        ::std::format_string<args_t...> fmt,
                                        args_t&&... args) const noexcept
