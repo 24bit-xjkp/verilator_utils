@@ -3,19 +3,10 @@ option("use_sanitizer", function ()
     set_description("启用清洁器支持")
 end)
 
-std_harden_defines = {
+local std_harden_defines = {
     "_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_" .. (is_mode("debug") and "DEBUG" or "FAST"), "_GLIBCXX_ASSERTIONS"
 }
-function get_std_harden_options()
-    if not get_config("use_std_harden") then
-        return nil
-    end
-    local options = {}
-    for _, define in ipairs(std_harden_defines) do
-        table.insert(options, "-D" .. define)
-    end
-    return options
-end
+
 option("use_std_harden", function ()
     set_default(true)
     set_description("启用C++标准库硬化")
