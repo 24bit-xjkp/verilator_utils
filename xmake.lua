@@ -20,6 +20,7 @@ add_requireconfs("doctest_module", { configs = { shared = is_kind("shared") } })
 set_exceptions("cxx")
 set_policy("build.c++.modules.hide_dependencies", true)
 set_policy("build.c++.modules.clang.precompile_reduced_bmi", true)
+set_policy("package.requires_lock", true)
 set_defaultmode("release")
 
 add_options("use_std_harden")
