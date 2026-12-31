@@ -25,16 +25,8 @@ local function register_target(kind, enable)
         add_deps("verilator_utils_main" .. deps_suffix)
         add_files("common.cppm", { public = true })
         add_files("sanitizer_option.cpp")
+        add_rules("verilator_source")
         common_settings()
-
-        on_config(function (target)
-            local verilator = target:pkg("verilator")
-            if verilator then
-                for _, runtime in ipairs({ "verilated.cpp", "verilated_threads.cpp", "verilated_cov.cpp" }) do
-                    target:add("files", path.join(verilator:installdir(), "include", runtime), { warnings = "none" })
-                end
-            end
-        end)
     end)
 
     if kind == "fuzz" then return end
@@ -44,19 +36,8 @@ local function register_target(kind, enable)
         add_deps("unit_test_support" .. suffix)
         local regex = "*.cpp|rtl_*.cpp|sanitizer_option.cpp"
         add_files(regex)
-        if get_config("trace_support_fst") then
-            add_packages("zlib", "lz4")
-        end
         add_defines("VERILATOR_TRACER=" .. (get_config("trace_support_fst") and "VerilatedFstC" or "VerilatedVcdC"))
         common_settings()
-
-        on_config(function (target)
-            local verilator = target:pkg("verilator")
-            if verilator then
-                local trace_file = get_config("trace_support_fst") and "verilated_fst_c.cpp" or "verilated_vcd_c.cpp"
-                target:add("files", path.join(verilator:installdir(), "include", trace_file), { warnings = "none" })
-            end
-        end)
 
         for _, file in ipairs(os.files(regex)) do
             local name = path.basename(file)

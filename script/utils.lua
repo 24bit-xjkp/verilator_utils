@@ -60,3 +60,22 @@ function check_target_in_group(targets, group)
     end
     return targets_to_process
 end
+
+function verilator_installdir(target)
+    import("core.cache.detectcache")
+    local verilator = target:pkg("verilator")
+    if verilator then
+        local root = detectcache:get2("verilator", "installdir")
+        if root then
+            return root
+        end
+        root = verilator:installdir()
+        if not root then
+            import("lib.detect.find_tool")
+            local tool = find_tool("verilator", { system = true })
+            root = tool and os.iorunv(tool.program, {"--getenv", "VERILATOR_ROOT"}):trim()
+        end
+        detectcache:set2("verilator", "installdir", root)
+        return assert(root, "找不到verilator安装路径")
+    end
+end

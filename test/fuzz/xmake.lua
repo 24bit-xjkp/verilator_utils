@@ -21,13 +21,6 @@ target("fuzz_test_support", function ()
     add_deps("unit_test_support_fuzz")
     add_files("support.cppm", { public = true })
     common_settings()
-    
-    on_config(function (target)
-        local verilator = target:pkg("verilator")
-        if verilator then
-            target:add("files", path.join(verilator:installdir(), "include",  "verilated.cpp"), { warnings = "none" })
-        end
-    end)
 end)
 
 for _, file in ipairs(os.files("*.cpp")) do
@@ -39,6 +32,8 @@ for _, file in ipairs(os.files("*.cpp")) do
         set_group("fuzz_test")
         common_settings()
         set_runargs(default_fuzz_args)
+        -- ld.bfd下需要把提供verilator依赖的unit_test_support_fuzz排在后面
+        add_linkorders("verilator_utils_fuzz", "unit_test_support_fuzz")
 
         on_load(function (target)
             -- 测试进程的工作目录与项目根目录不同，因此语料目录必须使用绝对路径

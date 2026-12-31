@@ -1,8 +1,24 @@
 rule("verilator_include", function ()
     on_config(function (target)
-        local verilator = target:pkg("verilator")
+        local verilator = import("utils").verilator_installdir(target)
         if verilator then
-            target:add("includedirs", path.join(verilator:installdir(), "include"), { public = true })
+            target:add("includedirs", path.join(verilator, "include"), { public = true })
+        end
+    end)
+end)
+
+rule("verilator_source", function ()
+    on_config(function (target)
+        if get_config("trace_support_fst") then
+            target:add("packages", "zlib", "lz4")
+        end
+        local verilator = import("utils").verilator_installdir(target)
+        if verilator then
+            local trace_file = get_config("trace_support_fst") and "verilated_fst_c.cpp" or "verilated_vcd_c.cpp"
+            local files = { "verilated.cpp", "verilated_threads.cpp", "verilated_cov.cpp", trace_file }
+            for _, runtime in ipairs(files) do
+                target:add("files", path.join(verilator, "include", runtime), { warnings = "none" })
+            end
         end
     end)
 end)
