@@ -499,30 +499,7 @@ export namespace verilator_utils
          * @param update 要减小的量
          * @return 子任务，配合co_await使用
          */
-        [[nodiscard]] inline ::verilator_utils::task<void>  // NOLINT(readability-redundant-inline-specifier)
-            get(::std::size_t update = 1)
-        {
-            if(count >= update && empty())
-            {
-                count -= update;
-                co_return;
-            }
-            suspend_queue.emplace_back(update);
-            // 同步体的生命周期不长于调度器时，仿真结束后同步体可能已经析构，
-            // 因此先取得调度器（协程运行期间它必然存活）以判断能否访问自身状态
-            const auto& scheduler{co_await ::verilator_utils::scheduler()};
-            try
-            {
-                co_await event;
-            }
-            catch(...)
-            {
-                // 在抛出异常时清理suspend_queue以避免破坏和event队列的对齐；
-                // 仿真结束后的等待者只执行退出流程，此时挂起队列的对齐不再有意义
-                if(!scheduler.is_finish()) { suspend_queue.pop_back(); }
-                throw;
-            }
-        }
+        [[nodiscard]] ::verilator_utils::task<void> get(::std::size_t update = 1) { return get_impl(update); }
 
         /**
          * @brief 尝试减少内部计数器，不会阻塞
@@ -549,6 +526,31 @@ export namespace verilator_utils
         ::verilator_utils::event event{};
 
         bool empty() noexcept { return suspend_queue.size() == head_index; }
+
+        [[nodiscard]] inline ::verilator_utils::task<void>  // NOLINT(readability-redundant-inline-specifier)
+            get_impl(::std::size_t update)
+        {
+            if(count >= update && empty())
+            {
+                count -= update;
+                co_return;
+            }
+            suspend_queue.emplace_back(update);
+            // 同步体的生命周期不长于调度器时，仿真结束后同步体可能已经析构，
+            // 因此先取得调度器（协程运行期间它必然存活）以判断能否访问自身状态
+            const auto& scheduler{co_await ::verilator_utils::scheduler()};
+            try
+            {
+                co_await event;
+            }
+            catch(...)
+            {
+                // 在抛出异常时清理suspend_queue以避免破坏和event队列的对齐；
+                // 仿真结束后的等待者只执行退出流程，此时挂起队列的对齐不再有意义
+                if(!scheduler.is_finish()) { suspend_queue.pop_back(); }
+                throw;
+            }
+        }
     };
 
     /**

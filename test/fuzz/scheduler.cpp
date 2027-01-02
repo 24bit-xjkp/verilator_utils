@@ -838,7 +838,7 @@ namespace
                             // 时钟激励会一直运行，只需启动一次
                             if((current.b & 4u) != 0u)
                             {
-                                // 占空比越界：校验在协程首次恢复时抛出，不会进入无限循环
+                                // 占空比越界：校验在调用generate_clock时同步抛出，不会进入无限循环
                                 const auto duty_ratio{(current.b & 8u) != 0u ? 1.0 : 0.0};
                                 try
                                 {

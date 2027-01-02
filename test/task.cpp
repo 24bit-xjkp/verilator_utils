@@ -167,6 +167,10 @@ namespace
     };
 
     template <typename slice_t>
+    concept accepts_wait_reset_finish =
+        requires(slice_t&& slice) { ::verilator_utils::wait_reset_finish(::std::forward<slice_t>(slice)); };
+
+    template <typename slice_t>
     concept accepts_add_clock = requires(::verilator_utils::select_clock& selector, slice_t&& slice) {
         selector.add_clock(::std::forward<slice_t>(slice));
     };
@@ -254,6 +258,11 @@ TEST_SUITE("verilator_utils/task")
 
         static_assert(accepts_generate_reset<edge_slice_t&, edge_slice_t&>);
         static_assert(!accepts_generate_reset<edge_slice_t&, edge_slice_t>);
+
+        static_assert(accepts_wait_reset_finish<edge_slice_t&>);
+        static_assert(accepts_wait_reset_finish<const edge_slice_t&>);
+        static_assert(accepts_wait_reset_finish<edge_slice_t>);
+        static_assert(accepts_wait_reset_finish<const edge_slice_t>);
 
         static_assert(accepts_add_clock<edge_slice_t&>);
         static_assert(!accepts_add_clock<edge_slice_t>);
@@ -547,30 +556,19 @@ TEST_SUITE("verilator_utils/task")
         scheduler.loop_once();
     }
 
-    TEST_CASE("clock generation rejects an invalid duty ratio")
+    TEST_CASE("clock generation rejects an invalid duty ratio synchronously")
     {
-        // 占空比必须严格位于(0, 1)之间，端点与越界值都应被拒绝
+        // 占空比必须严格位于(0, 1)之间，端点与越界值都应在调用时立即被拒绝
         for(const auto duty_ratio: {0.0, 1.0, -0.1, 1.1})
         {
             CAPTURE(duty_ratio);
-            ::scheduler_fixture fixture{};
-            auto scheduler{fixture.make_scheduler()};
-            ::CData clk{};
+            ::CData clk{1};
             ::verilator_utils::bit_slice clk_ref{clk};
-            scheduler.add_task(::verilator_utils::generate_clock(clk_ref, 4_ps, 0_fs, duty_ratio));
-
-            bool rejected{};
-            try
-            {
-                scheduler.loop_until_finish();
-            }
-            catch(const ::verilator_utils::coroutine_exception& exception)
-            {
-                const auto* const original{exception.as<::verilator_utils::assertion_error>()};
-                REQUIRE_NE(original, nullptr);
-                rejected = ::std::string_view{original->message()}.contains("时钟占空比"sv);
-            }
-            CHECK(rejected);
+            CHECK_THROWS_WITH_AS(static_cast<void>(::verilator_utils::generate_clock(clk_ref, 4_ps, 0_fs, duty_ratio)),
+                                 ::doctest::Contains{"时钟占空比"},
+                                 ::verilator_utils::assertion_error);
+            // 校验发生在生成时钟之前，同步失败时不应修改时钟信号
+            CHECK_EQ(clk, 1);
         }
     }
 
@@ -1453,6 +1451,36 @@ TEST_SUITE("verilator_utils/task")
         scheduler.add_task(reset_lambda());
         scheduler.initial_eval();
         // 低电平有效的复位在信号为高时已经完成
+        scheduler.loop_once();
+        CHECK(finished);
+    }
+
+    TEST_CASE("wait_reset_finish accepts an rvalue reset slice when awaited immediately")
+    {
+        ::scheduler_fixture fixture{};
+        auto scheduler{fixture.make_scheduler()};
+        ::signal_state rst{};
+        rst.value = 1;
+        bool finished{};
+
+        const auto reset_lambda{
+            [&] -> ::verilator_utils::task<void> {
+                // 可等待体以非拥有引用保存切片对象；临时切片活到co_await完整表达式结束
+                co_await ::verilator_utils::wait_reset_finish(::verilator_utils::bit_slice{rst.value});
+                finished = true;
+            },
+        };
+
+        scheduler.add_task(reset_lambda());
+        scheduler.initial_eval();
+        CHECK_FALSE(finished);
+
+        // 复位仍然有效时事件回调不就绪
+        scheduler.loop_once();
+        CHECK_FALSE(finished);
+
+        // 释放复位后事件回调就绪，等待任务继续执行
+        rst.value = 0;
         scheduler.loop_once();
         CHECK(finished);
     }

@@ -787,53 +787,15 @@ export namespace verilator_utils
                   ::std::size_t edge_to_wait = 1,
                   ::verilator_utils::edge_enum edge = ::verilator_utils::edge_enum::rising) = delete(EDGE_DETECTOR_DELETE_REASON);
 
-    /**
-     * @brief 等待到验证时机并执行验证回调
-     *
-     * @param clk 时钟信号切片
-     * @param event_callback 事件回调函数
-     * @param verify_callback 执行验证的回调函数
-     * @param edge 边沿极性
-     * @return 同步任务
-     * @note 等待直到event_callback为true，至少等待一个时钟沿
-     * @note 默认为上升沿且电路 **评估完成后 ** 进行验证
-     */
-    [[nodiscard]] inline ::verilator_utils::task<void>
-        verify_at(const ::verilator_utils::bit_slice<::CData>& clk,
-                  ::std::function<bool()> event_callback,
-                  ::std::function<void()> verify_callback,
-                  ::verilator_utils::edge_enum edge = ::verilator_utils::edge_enum::rising)
-    {
-        // 总是等待1周期，避免event为电平信号时，多个verify_at调用在同一时钟周期触发
-        co_await ::verilator_utils::wait_verify(clk, 1, edge);
-        while(!event_callback()) { co_await ::verilator_utils::wait_verify(clk, 1, edge); }
-        const auto eval_time{co_await ::verilator_utils::time_in_string()};
-        CAPTURE(eval_time);
-        verify_callback();
-    }
+}  // namespace verilator_utils
 
-    ::verilator_utils::task<void>
-        verify_at(const ::verilator_utils::bit_slice<::CData>&& clk,
-                  ::std::function<bool()> event_callback,
-                  ::std::function<void()> verify_callback,
-                  ::verilator_utils::edge_enum edge = ::verilator_utils::edge_enum::rising) = delete(EDGE_DETECTOR_DELETE_REASON);
-
-    /**
-     * @brief 生成时钟信号
-     *
-     * @param scheduler 调度器引用
-     * @param clk 时钟信号切片
-     * @param period 时钟周期
-     * @param delay 时钟发生延迟
-     * @param duty_ratio 占空比，取值范围为(0, 1)
-     * @return 生成时钟信号的任务
-     */
-    [[nodiscard]] inline ::verilator_utils::task<void> generate_clock(::verilator_utils::bit_slice<::CData>& clk,
-                                                                      ::verilator_utils::femtosecond_t period,
-                                                                      ::verilator_utils::femtosecond_t delay = 0_fs,
-                                                                      double duty_ratio = 0.5)
+namespace verilator_utils::detail
+{
+    [[nodiscard]] inline ::verilator_utils::task<void> generate_clock_impl(::verilator_utils::bit_slice<::CData>& clk,
+                                                                           ::verilator_utils::femtosecond_t period,
+                                                                           ::verilator_utils::femtosecond_t delay,
+                                                                           double duty_ratio)
     {
-        ::verilator_utils::check{}(duty_ratio > 0. && duty_ratio < 1., "时钟占空比{}超出取值范围(0, 1)"sv, duty_ratio);
         clk = 0;
         if(delay != 0_fs) { co_await ::verilator_utils::wait_time(delay); }
         const auto positive_duration{period * duty_ratio};
@@ -852,6 +814,92 @@ export namespace verilator_utils
         }
     }
 
+    [[nodiscard]] inline ::verilator_utils::task<void> generate_reset_impl(::verilator_utils::bit_slice<::CData>& reset,
+                                                                           const ::verilator_utils::bit_slice<::CData>& clk,
+                                                                           ::std::size_t cycle,
+                                                                           bool active_high)
+    {
+        reset = static_cast<::std::uint64_t>(active_high);
+        co_await ::verilator_utils::wait_stimulate(clk, cycle);
+        reset = static_cast<::std::uint64_t>(!active_high);
+    }
+
+    [[nodiscard]] inline ::verilator_utils::task<void> generate_async_reset_impl(::verilator_utils::bit_slice<::CData>& reset,
+                                                                                 ::verilator_utils::femtosecond_t duration,
+                                                                                 bool active_high)
+    {
+        reset = static_cast<::std::uint64_t>(active_high);
+        co_await ::verilator_utils::wait_time(duration);
+        reset = static_cast<::std::uint64_t>(!active_high);
+    }
+
+    [[nodiscard]] inline ::verilator_utils::task<void> max_eval_time_impl(::verilator_utils::femtosecond_t duration)
+    {
+        co_await ::verilator_utils::wait_time(duration);
+        const auto eval_time{co_await ::verilator_utils::time_in_string()};
+        ::verilator_utils::check{}(false, "已达到最大仿真时间{}"sv, eval_time);
+    }
+
+    [[nodiscard]] inline ::verilator_utils::task<void> verify_at_impl(const ::verilator_utils::bit_slice<::CData>& clk,
+                                                                      ::std::function<bool()> event_callback,
+                                                                      ::std::function<void()> verify_callback,
+                                                                      ::verilator_utils::edge_enum edge)
+    {
+        // 总是等待1周期，避免event为电平信号时，多个verify_at调用在同一时钟周期触发
+        co_await ::verilator_utils::wait_verify(clk, 1, edge);
+        while(!event_callback()) { co_await ::verilator_utils::wait_verify(clk, 1, edge); }
+        const auto eval_time{co_await ::verilator_utils::time_in_string()};
+        CAPTURE(eval_time);
+        verify_callback();
+    }
+}  // namespace verilator_utils::detail
+
+export namespace verilator_utils
+{
+    /**
+     * @brief 等待到验证时机并执行验证回调
+     *
+     * @param clk 时钟信号切片
+     * @param event_callback 事件回调函数
+     * @param verify_callback 执行验证的回调函数
+     * @param edge 边沿极性
+     * @return 同步任务
+     * @note 等待直到event_callback为true，至少等待一个时钟沿
+     * @note 默认为上升沿且电路 **评估完成后 ** 进行验证
+     */
+    [[nodiscard]] ::verilator_utils::task<void>
+        verify_at(const ::verilator_utils::bit_slice<::CData>& clk,
+                  ::std::function<bool()> event_callback,
+                  ::std::function<void()> verify_callback,
+                  ::verilator_utils::edge_enum edge = ::verilator_utils::edge_enum::rising)
+    { return ::verilator_utils::detail::verify_at_impl(clk, ::std::move(event_callback), ::std::move(verify_callback), edge); }
+
+    ::verilator_utils::task<void>
+        verify_at(const ::verilator_utils::bit_slice<::CData>&& clk,
+                  ::std::function<bool()> event_callback,
+                  ::std::function<void()> verify_callback,
+                  ::verilator_utils::edge_enum edge = ::verilator_utils::edge_enum::rising) = delete(EDGE_DETECTOR_DELETE_REASON);
+
+    /**
+     * @brief 生成时钟信号
+     *
+     * @param scheduler 调度器引用
+     * @param clk 时钟信号切片
+     * @param period 时钟周期
+     * @param delay 时钟发生延迟
+     * @param duty_ratio 占空比，取值范围为(0, 1)
+     * @return 生成时钟信号的任务
+     * @throws assertion_error 占空比超出取值范围时在调用处立即断言失败
+     */
+    [[nodiscard]] ::verilator_utils::task<void> generate_clock(::verilator_utils::bit_slice<::CData>& clk,
+                                                               ::verilator_utils::femtosecond_t period,
+                                                               ::verilator_utils::femtosecond_t delay = 0_fs,
+                                                               double duty_ratio = 0.5)
+    {
+        ::verilator_utils::check{}(duty_ratio > 0. && duty_ratio < 1., "时钟占空比{}超出取值范围(0, 1)"sv, duty_ratio);
+        return ::verilator_utils::detail::generate_clock_impl(clk, period, delay, duty_ratio);
+    }
+
     /**
      * @brief 生成复位信号，持续cycle个下降沿
      *
@@ -861,15 +909,11 @@ export namespace verilator_utils
      * @param active_high 复位信号的极性，true表示高电平有效，false表示低电平有效
      * @return 生成复位信号的任务
      */
-    [[nodiscard]] inline ::verilator_utils::task<void> generate_reset(::verilator_utils::bit_slice<::CData>& reset,
-                                                                      const ::verilator_utils::bit_slice<::CData>& clk,
-                                                                      ::std::size_t cycle = 3,
-                                                                      bool active_high = true)
-    {
-        reset = static_cast<::std::uint64_t>(active_high);
-        co_await ::verilator_utils::wait_stimulate(clk, cycle);
-        reset = static_cast<::std::uint64_t>(!active_high);
-    }
+    [[nodiscard]] ::verilator_utils::task<void> generate_reset(::verilator_utils::bit_slice<::CData>& reset,
+                                                               const ::verilator_utils::bit_slice<::CData>& clk,
+                                                               ::std::size_t cycle = 3,
+                                                               bool active_high = true)
+    { return ::verilator_utils::detail::generate_reset_impl(reset, clk, cycle, active_high); }
 
     ::verilator_utils::task<void> generate_reset(::verilator_utils::bit_slice<::CData>& reset,
                                                  const ::verilator_utils::bit_slice<::CData>&& clk,
@@ -884,14 +928,10 @@ export namespace verilator_utils
      * @param active_high 复位信号的极性，true表示高电平有效，false表示低电平有效
      * @return 生成复位信号的任务
      */
-    [[nodiscard]] inline ::verilator_utils::task<void> generate_async_reset(::verilator_utils::bit_slice<::CData>& reset,
-                                                                            ::verilator_utils::femtosecond_t duration,
-                                                                            bool active_high = true)
-    {
-        reset = static_cast<::std::uint64_t>(active_high);
-        co_await ::verilator_utils::wait_time(duration);
-        reset = static_cast<::std::uint64_t>(!active_high);
-    }
+    [[nodiscard]] ::verilator_utils::task<void> generate_async_reset(::verilator_utils::bit_slice<::CData>& reset,
+                                                                     ::verilator_utils::femtosecond_t duration,
+                                                                     bool active_high = true)
+    { return ::verilator_utils::detail::generate_async_reset_impl(reset, duration, active_high); }
 
     /**
      * @brief 设置最大仿真时间
@@ -910,12 +950,8 @@ export namespace verilator_utils
      * ctx.add_task(max_eval_time(100_ns));
      * @endcode
      */
-    [[nodiscard]] inline ::verilator_utils::task<void> max_eval_time(::verilator_utils::femtosecond_t duration)
-    {
-        co_await ::verilator_utils::wait_time(duration);
-        const auto eval_time{co_await ::verilator_utils::time_in_string()};
-        ::verilator_utils::check{}(false, "已达到最大仿真时间{}"sv, eval_time);
-    }
+    [[nodiscard]] ::verilator_utils::task<void> max_eval_time(::verilator_utils::femtosecond_t duration)
+    { return ::verilator_utils::detail::max_eval_time_impl(duration); }
 
     /**
      * @brief 等待直到复位完成
@@ -923,13 +959,13 @@ export namespace verilator_utils
      * @param scheduler 调度器引用
      * @param rst 复位信号切片
      * @param active_high 复位信号的极性，true表示高电平有效，false表示低电平有效
-     * @return 同步任务
+     * @return 可等待体
      * @note 等待到复位信号无效且初始评估完成
+     * @note 可等待体以非拥有引用保存rst切片，应在调用处立即co_await，不要保存返回的可等待体
      */
-    [[nodiscard]] inline ::verilator_utils::task<void> wait_reset_finish(const ::verilator_utils::bit_slice<::CData>& rst,
-                                                                         bool active_high = true)
+    [[nodiscard]] auto wait_reset_finish(const ::verilator_utils::bit_slice<::CData>& rst, bool active_high = true)
     {
-        co_await ::verilator_utils::wait_event([rst, active_high] { return rst != active_high; });
+        return ::verilator_utils::wait_event([&rst, active_high] { return rst != active_high; });
     }
 
     /**
