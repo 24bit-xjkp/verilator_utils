@@ -109,7 +109,7 @@ ctx.add_task(generate_clock(port.clk, period));
 
 const auto verify{
     [&](bool rising, bool falling) -> task<void> {
-        return verify_at(port.clk, [=, &port] { CHECK_EQ(port.rising, rising); }, delay);
+        co_await verify_at(port.clk, [=, &port] { CHECK_EQ(port.rising, rising); }, delay);
     },
 };
 const auto stimulate{

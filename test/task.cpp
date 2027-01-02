@@ -1324,6 +1324,86 @@ TEST_SUITE("verilator_utils/task")
         CHECK_EQ(verify_count, 1u);
     }
 
+    TEST_CASE("verify_at awaiter runs a temporary verify callback after the requested edges")
+    {
+        ::scheduler_fixture fixture{};
+        auto scheduler{fixture.make_scheduler()};
+        ::signal_state clk{};
+        ::verilator_utils::bit_slice<::CData> clk_ref{clk.value};
+        ::std::size_t verify_count{};
+        ::std::optional<::verilator_utils::eval_scheduler::eval_stage_enum> verify_stage{};
+        ::std::string verify_time{};
+
+        const auto&& task{
+            [&] -> ::verilator_utils::task<void> {
+                // 回调是临时lambda：验证function_ref在挂起期间仍指向存活的对象
+                co_await ::verilator_utils::verify_at(
+                    clk_ref,
+                    [&] {
+                        ++verify_count;
+                        verify_stage = scheduler.eval_stage();
+                        verify_time = scheduler.time_in_string();
+                    },
+                    2);
+            },
+        };
+
+        scheduler.add_task(task());
+        CHECK_EQ(verify_count, 0u);
+
+        // 第1个上升沿：还未达到请求的边沿数，回调不执行
+        step_clock(scheduler, clk);
+        CHECK_EQ(verify_count, 0u);
+        CHECK_FALSE(scheduler.empty());
+
+        // 第2个上升沿：回调在电路评估完成后执行且只执行一次
+        step_clock(scheduler, clk, 0u);
+        step_clock(scheduler, clk);
+        CHECK_EQ(verify_count, 1u);
+        CHECK_EQ(verify_stage, ::verilator_utils::eval_scheduler::eval_stage_enum::after_dut_eval);
+        CHECK_EQ(verify_time, "3ns"sv);
+        CHECK(scheduler.empty());
+
+        // 任务结束后继续翻转时钟不再触发回调
+        step_clock(scheduler, clk, 0u);
+        step_clock(scheduler, clk);
+        CHECK_EQ(verify_count, 1u);
+    }
+
+    TEST_CASE("verify_at awaiter accepts a named verify callback and honors the edge polarity")
+    {
+        ::scheduler_fixture fixture{};
+        auto scheduler{fixture.make_scheduler()};
+        ::signal_state clk{};
+        clk.value = 1;
+        ::verilator_utils::bit_slice<::CData> clk_ref{clk.value};
+        ::std::vector<::CData> sampled_clock;
+        ::std::optional<::verilator_utils::eval_scheduler::eval_stage_enum> verify_stage{};
+
+        const auto verify_callback{[&] {
+            sampled_clock.push_back(clk.value);
+            verify_stage = scheduler.eval_stage();
+        }};
+        const auto&& task{
+            [&] -> ::verilator_utils::task<void> {
+                co_await ::verilator_utils::verify_at(clk_ref, verify_callback, 1, ::verilator_utils::edge_enum::falling);
+            },
+        };
+
+        scheduler.add_task(task());
+        CHECK(sampled_clock.empty());
+
+        // 下降沿触发，验证在时钟为低电平时、电路评估完成后执行
+        step_clock(scheduler, clk, 0u);
+        CHECK_EQ(sampled_clock, ::std::vector<::CData>{0u});
+        CHECK_EQ(verify_stage, ::verilator_utils::eval_scheduler::eval_stage_enum::after_dut_eval);
+        CHECK(scheduler.empty());
+
+        step_clock(scheduler, clk);
+        step_clock(scheduler, clk, 0u);
+        CHECK_EQ(sampled_clock, ::std::vector<::CData>{0u});
+    }
+
     TEST_CASE("wait_reset_finish returns once the reset signal is deasserted")
     {
         ::scheduler_fixture fixture{};

@@ -1,4 +1,5 @@
 module;
+#include <version>
 #include <doctest_macros.hpp>
 // NOLINTNEXTLINE(cppcoreguidelines-macro-usage)
 #define EDGE_DETECTOR_DELETE_REASON "edge_detector内使用指向信号的指针，不支持右值类型的信号"
@@ -635,11 +636,7 @@ namespace verilator_utils::detail
                                  ::verilator_utils::eval_scheduler::eval_stage_enum eval_stage)
     {
         ::verilator_utils::check{}(edge_to_wait != 0, "要等待的边沿数量不能为0"sv);
-        return ::verilator_utils::detail::wait_edge_and_eval_stage_awaiter{
-            ::verilator_utils::edge_detector{clk, edge},
-            edge_to_wait,
-            eval_stage
-        };
+        return ::verilator_utils::detail::wait_edge_and_eval_stage_awaiter({clk, edge}, edge_to_wait, eval_stage);
     }
 
     export ::verilator_utils::detail::wait_edge_and_eval_stage_awaiter wait_edge_and_eval_stage(
@@ -673,6 +670,35 @@ namespace verilator_utils::detail
         round_to_time_precision(::verilator_utils::femtosecond_t time_to_wait,
                                 ::std::source_location location = ::std::source_location::current())
     { return ::verilator_utils::detail::round_to_time_precision_awaiter{time_to_wait, location}; }
+
+    struct verify_at_awaiter : ::verilator_utils::detail::wait_edge_and_eval_stage_awaiter
+    {
+        using base_t = ::verilator_utils::detail::wait_edge_and_eval_stage_awaiter;
+
+#if defined(__cpp_lib_function_ref) && __cpp_lib_function_ref >= 202603L
+        using callback_t = ::std::function_ref<void()>;
+#else
+        using callback_t = ::std::function<void()>;
+#endif
+
+        explicit verify_at_awaiter(const ::verilator_utils::bit_slice<::CData>& env,
+                                   ::std::size_t edge_to_wait,
+                                   ::verilator_utils::edge_enum edge,
+                                   callback_t verify_callback) :
+            base_t({env, edge}, edge_to_wait, ::verilator_utils::eval_scheduler::eval_stage_enum::after_dut_eval),
+            verify_callback{::std::forward<callback_t>(verify_callback)}
+        {
+        }
+
+        callback_t verify_callback;
+
+        void await_resume()
+        {
+            const auto eval_time{this->scheduler->time_in_string()};
+            CAPTURE(eval_time);
+            verify_callback();
+        }
+    };
 }  // namespace verilator_utils::detail
 
 export namespace verilator_utils
@@ -740,25 +766,24 @@ export namespace verilator_utils
      * @param verify_callback 执行验证的回调函数
      * @param edge_to_wait 要等待到边沿个数
      * @param edge 边沿极性
-     * @return 同步任务
+     * @return 可等待体
      * @note 等待到edge_to_wait个给定边沿后的电路评估完成阶段
      * @note 默认为上升沿且电路 **评估完成后 ** 进行验证
+     * @note 可等待体可能以非拥有引用保存verify_callback，应在调用处立即co_await，不要保存返回的可等待体
      */
-    [[nodiscard]] inline ::verilator_utils::task<void>
+    [[nodiscard]] ::verilator_utils::detail::verify_at_awaiter
         verify_at(const ::verilator_utils::bit_slice<::CData>& env,
-                  ::std::function<void()> verify_callback,
+                  ::verilator_utils::detail::verify_at_awaiter::callback_t verify_callback,
                   ::std::size_t edge_to_wait = 1,
                   ::verilator_utils::edge_enum edge = ::verilator_utils::edge_enum::rising)
     {
-        co_await ::verilator_utils::wait_verify(env, edge_to_wait, edge);
-        const auto eval_time{co_await ::verilator_utils::time_in_string()};
-        CAPTURE(eval_time);
-        verify_callback();
+        using callback_t = decltype(verify_callback);
+        return ::verilator_utils::detail::verify_at_awaiter{env, edge_to_wait, edge, ::std::forward<callback_t>(verify_callback)};
     }
 
-    ::verilator_utils::task<void>
+    ::verilator_utils::detail::verify_at_awaiter
         verify_at(const ::verilator_utils::bit_slice<::CData>&& env,
-                  ::std::function<void()> verify_callback,
+                  ::verilator_utils::detail::verify_at_awaiter::callback_t verify_callback,
                   ::std::size_t edge_to_wait = 1,
                   ::verilator_utils::edge_enum edge = ::verilator_utils::edge_enum::rising) = delete(EDGE_DETECTOR_DELETE_REASON);
 
