@@ -288,7 +288,7 @@ task("clean-fuzz-profraw", function ()
         -- 获取所有模糊测试目标
         local targets_to_process = import("utils").check_target_in_group(option.get("targets"), "fuzz_test")
         for _, target in ipairs(targets_to_process) do
-            os.tryrm(path.join(target:targetdir(), string.format("%s.*.profraw", target:name())))
+            os.tryrm(path.join(target:targetdir(), format("%s.*.profraw", target:name())))
         end
     end)
 end)

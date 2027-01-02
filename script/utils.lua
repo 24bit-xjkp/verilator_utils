@@ -8,12 +8,8 @@ function get_target_settings(kind)
 
     if kind == "common" then
         suffix = ""
-        rules = "enable_sanitizer"
-        generate_compile_commands_json = true
-    elseif kind == "coverage" then
-        suffix = "_coverage"
         rules = { "enable_sanitizer", "coverage" }
-        generate_compile_commands_json = false
+        generate_compile_commands_json = true
     elseif kind == "fuzz" then
         suffix = "_fuzz"
         rules = { "enable_sanitizer", "fuzzer" }

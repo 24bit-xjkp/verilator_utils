@@ -5,13 +5,6 @@ add_rpathdirs("$ORIGIN/../lib", { installonly = true })
 
 local function register_target(kind, enable)
     local suffix, rules, gen_json = get_target_settings(kind)
-    local deps_suffix = suffix
-    local coverage_mode = false
-    -- 在覆盖率可用时启用覆盖率，但不改变目标名称
-    if kind == "common" and enable_coverage() then
-        coverage_mode = true
-        deps_suffix, rules, _ = get_target_settings("coverage")
-    end
     local prefix = kind == "common" and "" or (kind .. "_")
     local function common_settings()
         set_enabled(enable)
@@ -22,7 +15,7 @@ local function register_target(kind, enable)
 
     target("unit_test_support" .. suffix, function ()
         set_kind("static")
-        add_deps("verilator_utils_main" .. deps_suffix)
+        add_deps("verilator_utils_main" .. suffix)
         add_files("common.cppm", { public = true })
         add_files("sanitizer_option.cpp")
         add_rules("verilator_source")
@@ -44,24 +37,22 @@ local function register_target(kind, enable)
             add_tests(name, {
                 runargs = { "-ts=verilator_utils/" .. name, "-fc" },
                 runenvs = {
-                    LLVM_PROFILE_FILE = string.format("unit_test_%s.profraw", name)
+                    LLVM_PROFILE_FILE = format("unit_test_%s.profraw", name)
                 }
             })
         end
 
         after_clean(function (target)
             -- 删除覆盖率相关的文件
-            if coverage_mode then
-                os.rm(path.join(target:targetdir(), "*.prof*"), { async = true, detach = true })
-                os.rm(path.join(target:targetdir(), "unit_test_coverage"), { async = true, detach = true })
-            end
+            os.rm(path.join(target:targetdir(), "*.prof*"), { async = true, detach = true })
+            os.rm(path.join(target:targetdir(), "unit_test_coverage"), { async = true, detach = true })
         end)
     end)
 
     for name, _ in pairs(rtl_verilator_target) do
         target("unit_test_rtl_" .. name .. suffix, function ()
             set_group(prefix .. "unit_test_rtl")
-            add_deps(format("unit_test_rtl_%s_verilator", name), "verilator_utils_main" .. deps_suffix)
+            add_deps(format("unit_test_rtl_%s_verilator", name), "verilator_utils_main" .. suffix)
             if get_config("trace_support_fst") then
                 add_packages("zlib", "lz4")
             end

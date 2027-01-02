@@ -40,7 +40,7 @@ for _, file in ipairs(os.files("*.cpp")) do
             local target_dir = path.join(target:targetdir(), target_name)
             target:set("targetdir", target_dir)
             -- libFuzzer的fork模式会启动多个进程，文件名包含进程号避免覆盖率数据互相覆盖
-            local profile_name = string.format("%s.%%p.profraw", target_name)
+            local profile_name = format("%s.%%p.profraw", target_name)
             target:add("tests", "fuzz", { runargs = default_fuzz_args, runenvs = { LLVM_PROFILE_FILE = profile_name } })
             target:set("runenv", "LLVM_PROFILE_FILE", profile_name)
         end)

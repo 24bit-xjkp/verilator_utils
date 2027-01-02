@@ -87,7 +87,7 @@ end)
 
 rule("coverage", function ()
     on_load(function (target)
-        if is_mode("debug") and get_config("enable coverage") then
+        if import("utils").enable_coverage() then
             local options = { "-fprofile-instr-generate", "-fcoverage-mapping", "-fcoverage-mcdc" }
             target:add("cxflags", options, { force = true })
             target:add("ldflags", options, { force = true })
