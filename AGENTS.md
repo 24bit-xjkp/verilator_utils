@@ -40,6 +40,7 @@ source .venv/bin/activate                        # 推荐：先激活虚拟环�
 
 xmake 的目标注册、命令与配置项细节由专门的 xmake skill 提供（见下文"skill 优先"）。
 工具链与 C++ 标准库：clang 是首选工具链，首选组合为 clang + libc++；gcc 也是受支持的工具链（只搭配 libstdc++），clang 也可搭配 libstdc++。
+C++ 覆盖率插桩只在工具链支持 LLVM 覆盖率选项时启用（当前为 clang），gcc 下配置会自动关闭；用法见 README 的“覆盖率收集”。
 交付前先通过首选组合的现有流程，再按顺序运行其余两种组合的构建运行流程；具体命令与判据以 `verilator-utils-pre-delivery-check` skill 为准。
 
 ## skill 优先：工具用法以 skill 为准

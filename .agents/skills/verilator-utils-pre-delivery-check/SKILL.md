@@ -117,6 +117,7 @@ xmake test --output-on-failure -g "unit_test*"
 - **构建与运行入口**：`xmake -a` 是构建入口，编译当前配置下的全部目标；`xmake test --output-on-failure -g "unit_test*"` 是测试入口，运行框架单元测试与 RTL 集成测试，并在测试结束后打印未通过用例的输出。这里不运行独立的 `fuzz_test` 组（需要时用 `xmake test --output-on-failure -g fuzz_test` 单独运行）；gcc 不支持 libFuzzer 时不会生成 fuzz 目标。
 - **构建目录隔离**：`--builddir=build/clang_libstdcxx` 与 `--builddir=build/gcc` 分别隔离两套新增组合的对象文件与 BMI，不覆盖现有流程使用的 `build/`；这两个目录位于已被 `.gitignore` 忽略的 `build/` 下。
 - **静态分析只跑一次**：不要在新增组合上重新运行 `clang.tidy`、`format` 或生成编译数据库；它们只属于第 2、3 节的首选组合流程。
+- **覆盖率**：gcc 不支持 LLVM 覆盖率选项，配置阶段会打印警告并自动关闭覆盖率，属预期行为；clang 流程在 debug 下默认开启覆盖率，可用 `--enable_coverage=n` 关闭，收集方法见 README 的“覆盖率收集”。
 - **恢复首选配置**：两个新增流程都通过后，切回 clang + libc++ 与原来的构建目录，避免后续命令继续沿用最后一次的 gcc 配置：
 
   ```bash

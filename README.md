@@ -17,7 +17,7 @@
 - 基于协程的仿真调度器：任务挂起/恢复、仿真时间推进、时钟边沿等待、仿真超时与协作式取消
 - 集成 doctest 单元测试框架，RTL 集成测试与框架单元测试使用同一套断言体系
 - DUT 上下文封装：统一管理 `VerilatedContext`、DUT 实例与调度器，支持 VCD / FST / SAIF 波形记录
-- 覆盖率收集（配合 Verilator `--coverage`），断言失败时自动记录随机种子便于回归复现
+- 覆盖率收集：RTL 覆盖率（配合 Verilator `--coverage`）与 C++ 代码覆盖率（LLVM 工具链，见下文“覆盖率收集”）；断言失败时自动记录随机种子便于回归复现
 - 信号包装与数据格式：`bit_slice` / `vector_slice` / `format_wrapper`，支持二进制、十六进制、十进制、定点数、布尔等格式
 - 常用激励辅助：时钟/复位生成、边沿等待与校验、仿真时间限制、并发任务池
 - 同步原语：事件（event）、邮箱（mailbox）、信号量（semaphore）等
@@ -61,6 +61,8 @@ xmake f --toolchain=gcc                              # gcc + libstdc++
 
 注意：`xmake f` 在本次命令中未重述的旧配置会回落为默认值（例如 mode 回到 release、sanitizer 关闭）；需要保留 mode、sanitizer、标准库加固或测试开关等设置时，请在切换组合的命令中一并重述。
 
+C++ 代码覆盖率只在工具链支持 LLVM 覆盖率选项（`-fprofile-instr-generate`、`-fcoverage-mapping`、`-fcoverage-mcdc`）时启用，当前支持的组合中只有 clang 满足；gcc 下配置会自动关闭覆盖率并打印提示，这是预期行为。
+
 运行测试还需要 Python 环境（生成测试源文件与可视化）。Python 环境由 [uv](https://docs.astral.sh/uv/) 管理：
 
 ```bash
@@ -90,12 +92,32 @@ uv run pytest
 - `trace_support_fst`：FST 波形支持，需要 zlib / lz4
 - `with_main`：构建单元测试主程序 (doctest 入口，`verilator_utils_main` 目标)
 - `enable_test`：启用仓库中的测试目标，是所有测试的总开关；关闭后不再构建测试目标，也就不需要 Python 环境
+- `enable_coverage`：在 debug 模式且启用测试时收集 C++ 代码覆盖率（默认开启）；工具链不支持 LLVM 覆盖率时会自动关闭
 - `visualize`：允许 Python 脚本输出可视化图表
 - `enable_fuzz`：启用模糊测试目标
 - `fuzz_time`：模糊测试的最大运行时间
 - `fuzz_parallel`：每个模糊测试目标使用的工作进程数
 
 使用 `xmake f --help` 查看可选配置项的说明和默认值。
+
+### 覆盖率收集
+
+C++ 代码覆盖率在 debug 模式且 `enable_test`、`enable_coverage` 均启用时生效（`enable_coverage` 默认开启），并要求工具链支持 `-fprofile-instr-generate`、`-fcoverage-mapping`、`-fcoverage-mcdc`。当前支持的组合中只有 clang 满足；gcc 下配置阶段会打印提示并自动关闭覆盖率，测试目标仍可正常构建。
+
+```bash
+xmake f --toolchain=clang --runtimes=c++_shared \
+    -m debug --enable_test=y --enable_coverage=y   # 覆盖率默认开启，可省略 --enable_coverage
+xmake test --output-on-failure -g "unit_test*"     # 运行测试并写出 profraw
+xmake llvm-profdata --target=unit_test             # 合并 <target>*.profraw 为 <target>.profdata
+xmake llvm-cov --task=report --targets=unit_test   # 文本报告
+xmake llvm-cov --task=show --targets=unit_test     # HTML 报告，默认输出到 unit_test_coverage/
+xmake llvm-cov --task=export --targets=unit_test   # lcov 报告，默认输出到 unit_test_coverage/lcov.info
+```
+
+- `llvm-profdata` 的 `--target` 与 `llvm-cov` 的 `--targets` 指向产生 profraw 的目标：`unit_test` 对应框架单元测试，RTL 集成测试使用各自的目标名（如 `unit_test_rtl_counter`）
+- `llvm-cov` 的第一个 `--targets` 用于定位 profdata 与主程序；`--mcdc`、`--branch`、`--expansion`、`--format`、`--output` 等选项见 `xmake llvm-cov --help`
+- 关闭覆盖率：在配置命令中加 `--enable_coverage=n`，并按上文提醒重述 mode、`enable_test` 等配置
+- debug 下启用覆盖率时模糊测试目标也会写出 profraw，可用 `xmake clean-fuzz-profraw` 清理
 
 ### 模糊测试目标组
 
