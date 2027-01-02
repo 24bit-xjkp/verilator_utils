@@ -1,4 +1,4 @@
----获取目标配置
+--- 获取目标配置
 ---@param kind string
 function get_target_settings(kind)
     local suffix
@@ -23,19 +23,19 @@ function get_target_settings(kind)
     return suffix, rules, generate_compile_commands_json
 end
 
----判断是否启用fuzz系列目标
+--- 判断是否启用fuzz系列目标
 function enable_fuzz()
     return get_config("enable fuzz")
 end
 
----判断是否启用覆盖率支持
+--- 判断是否启用覆盖率支持
 function enable_coverage()
-    return is_mode("debug") and get_config("enable_test")
+    return is_mode("debug") and get_config("enable coverage") and get_config("enable_test")
 end
 
----检查targets是否属于group组
+--- 检查targets是否属于group组
 ---@param targets string[]
----@param group string
+---@param group   string
 ---@return table[] target对象数组
 function check_target_in_group(targets, group)
     import("core.project.config").load()
@@ -65,6 +65,7 @@ function verilator_installdir(target)
     import("core.cache.detectcache")
     local verilator = target:pkg("verilator")
     if verilator then
+        ---@type string?
         local root = detectcache:get2("verilator", "installdir")
         if root then
             return root
@@ -73,7 +74,7 @@ function verilator_installdir(target)
         if not root then
             import("lib.detect.find_tool")
             local tool = find_tool("verilator", { system = true })
-            root = tool and os.iorunv(tool.program, {"--getenv", "VERILATOR_ROOT"}):trim()
+            root = tool and os.iorunv(tool.program, { "--getenv", "VERILATOR_ROOT" }):trim()
         end
         detectcache:set2("verilator", "installdir", root)
         return assert(root, "找不到verilator安装路径")

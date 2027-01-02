@@ -87,18 +87,12 @@ end)
 
 rule("coverage", function ()
     on_load(function (target)
-        if is_mode("debug") then
-            local gcc_options = { "--coverage" }
-            local clang_options = { "-fprofile-instr-generate", "-fcoverage-mapping", "-fcoverage-mcdc" }
-            local is_gcc = string.find(get_config("toolchain") or "", "gcc", 1, true) ~= nil
-            local options = is_gcc and gcc_options or clang_options
+        if is_mode("debug") and get_config("enable coverage") then
+            local options = { "-fprofile-instr-generate", "-fcoverage-mapping", "-fcoverage-mcdc" }
             target:add("cxflags", options, { force = true })
             target:add("ldflags", options, { force = true })
             target:add("shflags", options, { force = true })
-            target:set("policy", "build.ccache", is_gcc)
-            if not is_gcc then
-                target:set("runenv", "LLVM_PROFILE_FILE", target:name() .. ".profraw")
-            end
+            target:set("runenv", "LLVM_PROFILE_FILE", target:name() .. ".profraw")
         end
     end)
 end)

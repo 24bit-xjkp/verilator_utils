@@ -127,3 +127,37 @@ option("c++ standard feature", function ()
         assert(option:enabled(), "当前工具链不支持所有必须的C++标准特性")
     end)
 end)
+
+option("enable_coverage", function ()
+    set_default(true)
+    set_description("在debug模式且启用测试时收集C++代码覆盖率（需要工具链支持LLVM覆盖率选项）")
+end)
+
+option("llvm coverage support", function ()
+    set_showmenu(false)
+    set_description("工具链是否支持llvm覆盖率收集")
+
+    on_check(function (option)
+        import("core.tool.compiler")
+        local profile_instr = compiler.has_flags("cxx", "-fprofile-instr-generate")
+        local coverage_mapping = compiler.has_flags("cxx", "-fcoverage-mapping")
+        local mcdc = compiler.has_flags("cxx", "-fcoverage-mcdc")
+        option:enable(profile_instr and coverage_mapping and mcdc)
+    end)
+end)
+
+option("enable coverage", function ()
+    set_showmenu(false)
+    set_description("启用覆盖率收集")
+    add_deps("llvm coverage support")
+
+    on_check(function (option)
+        if get_config("enable_coverage") then
+            option:enable(true)
+            if not get_config("llvm coverage support") then
+                cprint([[${color.warning}当前工具链不支持llvm覆盖率收集，忽略"enable_coverage"选项]])
+                option:enable(false)
+            end
+        end
+    end)
+end)
